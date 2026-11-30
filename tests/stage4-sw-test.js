@@ -1,0 +1,18 @@
+const vm=require('vm'),fs=require('fs');let L={},cached=[],fails=0;const ok=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);if(!c)fails++};
+const store=new Map();
+const caches={open:async()=>({addAll:async u=>{cached=u},match:async r=>store.get(r.url),put:async(r,x)=>store.set(r.url,x)}),keys:async()=>['old','hesabkade-v4'],delete:async k=>{(caches.deleted=caches.deleted||[]).push(k)}};
+const self={location:new URL('https://example.com/app/sw.js'),addEventListener:(t,f)=>L[t]=f,clients:{claim:async()=>{}},skipWaiting(){self.sk=1}};
+vm.runInNewContext(fs.readFileSync(__dirname+'/../pwa/sw.js','utf8'),{self,caches,URL,fetch:async()=>({ok:true,clone(){return this}}),Response:{error:()=>'err'}});
+let p;L.install({waitUntil:x=>p=x});
+(async()=>{await p;ok('install caches shell incl. index & icons',cached.includes('./index.html')&&cached.includes('./icons/maskable-512.png'));
+ L.activate({waitUntil:x=>p=x});await p;ok('activate deletes only old caches',JSON.stringify(caches.deleted)==='["old","hesabkade-v4"]');
+ let r=0;L.fetch({request:{method:'POST',url:'https://example.com/app/x'},respondWith:()=>r++});
+ L.fetch({request:{method:'GET',url:'https://api.other.com/sync'},respondWith:()=>r++});
+ ok('POST and cross-origin (sync API) not intercepted',r===0);
+ L.fetch({request:{method:'GET',url:'https://example.com/app/index.html',mode:'navigate'},respondWith:()=>r++,waitUntil(){}});
+ ok('same-origin GET handled',r===1);
+ L.message({data:'SKIP_WAITING'});ok('skipWaiting on message',self.sk===1);
+ const m=JSON.parse(fs.readFileSync(__dirname+'/../pwa/manifest.webmanifest','utf8'));
+ ok('manifest: standalone, rtl/fa, 192+512+maskable',m.display==='standalone'&&m.dir==='rtl'&&m.lang==='fa'&&['192x192','512x512'].every(z=>m.icons.some(i=>i.sizes===z))&&m.icons.some(i=>i.purpose==='maskable'));
+ ok('all manifest icons exist',m.icons.every(i=>fs.existsSync(__dirname+'/../pwa/'+i.src)));
+ console.log(fails?'FAILURES':'ALL OK')})();

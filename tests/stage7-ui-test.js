@@ -1,0 +1,12 @@
+const vm=require('vm'),fs=require('fs');let fails=0;const ok=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);if(!c)fails++};
+const stub=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>'':stub(),apply:()=>stub(),set:()=>true});
+const store={};const ctx={location:{protocol:'https:',origin:'https://app.example'},document:stub(),navigator:{onLine:true},setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,console,addEventListener(){},localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>store[k]=v},HKSync:require('../pwa/hk-sync.js'),fetch:async()=>({ok:true,status:200,json:async()=>({token:'t',role:'owner'})})};ctx.window=ctx;vm.createContext(ctx);
+let js=fs.readFileSync(__dirname+'/app.js','utf8');vm.runInContext(js,ctx);
+const run=c=>vm.runInContext(c,ctx);
+let h=run('vHks()');ok('logged-out card has login form',h.includes('hksUrl')&&h.includes('hksP')&&h.includes('ورود'));
+ok('vSync shows new card + old sync card',run('vSync()').includes('hksUrl')&&run('vSync()').includes('syncMode'));
+run(`hks._state().token='t';hks._state().role='owner';hks._state().url='https://x.ir';hks._state().conflicts.push({op:{op_id:'o1',entity:'products',entity_id:'p1',key:'products/p1'},reason:'تعارض',serverVersion:2});hks._state().queue.push({op_id:'q',key:'a/b'})`);
+h=run('vHks()');ok('logged-in card: sync button, pending count, conflict actions',h.includes('همگام‌سازی اکنون')&&h.includes('نگه‌داشتن نسخه سرور')&&h.includes('ارسال نسخه من')&&h.includes('منتظر ارسال: 1'));
+ok('password never persisted',!JSON.stringify(store).includes('hksP'));
+const before=run('JSON.stringify(db.invoices)');run('save()');ok('app save still works with HKSync loaded',run('JSON.stringify(db.invoices)')===before);
+console.log(fails?'FAILURES '+fails:'ALL OK');
