@@ -480,7 +480,7 @@ function brand(){
 setInterval(brand,2000);
 function render(){
  brand();applyInv();
- $('#hd').textContent=db.name;
+ var hd=$('#hd');hd.innerHTML='<div style="display:flex;align-items:center;justify-content:center;gap:10px;direction:rtl"><img src="logo-hesabkade-transparent.svg" alt="لوگوی حساب‌کده" style="width:42px;height:42px;object-fit:contain;flex:0 0 auto"><span></span></div>';hd.querySelector('span').textContent=db.name;
  $('#nav').innerHTML=tabs.map(function(t){return '<button class="'+(t[0]==tab?'on':'')+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join('');
  $('#app').innerHTML='<div id="alm">'+alarms()+'</div>'+({dash:vDash,journal:vJournal,trial:vTrial,rep:vRep,accounts:vAccounts,inv:vInv,prod:vProd,xfer:vXfer,par:vPar,ord:vOrd,chin:function(){return vChq('in')},chout:function(){return vChq('out')},kar:vKar,sync:vSync,set:vSet})[tab]();
  if(tab=='set')updateInvoicePreview();
