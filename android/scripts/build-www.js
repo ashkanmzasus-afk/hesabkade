@@ -8,7 +8,7 @@ if(!app)throw new Error('اسکریپت اصلی برنامه پیدا نشد');
 const pwa=scripts.find(m=>m[1].includes('serviceWorker'));
 fs.rmSync(www,{recursive:true,force:true});fs.mkdirSync(path.join(www,'js'),{recursive:true});
 fs.writeFileSync(path.join(www,'js/app.js'),app[1]);
-h=h.replace(app[0],'<script src="js/hk-schema.js"></script><script src="js/hk-store.js"></script><script src="js/hk-boot.js"></script>');
+h=h.replace(app[0],'<script src="js/hk-store.js"></script><script src="js/hk-schema.js"></script><script src="js/hk-boot.js"></script>');
 if(pwa)h=h.replace(pwa[0],'');                       // در APK نیازی به service worker نیست
 h=h.replace(/<div id="pwaBar"[\s\S]*?<\/div>\s*/,'').replace(/<link rel="manifest"[^>]*>\s*/,'');
 // Google Drive در APK فعال است؛ ورود اندروید از افزونه بومی Credential Manager انجام می‌شود.
