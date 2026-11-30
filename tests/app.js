@@ -1,10 +1,10 @@
 
+try{['hesabkade_gdrive_v1','hesabkade_gdrive_token_v1'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}
 var K='anbar_db_v1',tab='dash',ed=null,kp='',journalFrom='',journalTo='',trialFrom='',trialTo='';
+var db={name:'حساب‌کده',products:[],parties:[],invoices:[],payments:[]};
 var SYNC_KEY='hesabkade_lan_sync_v1',syncCfg={host:'',token:'',mode:'lan',deviceId:'',revision:null,lastSnapshot:null,autoSync:true};
 try{var sc=JSON.parse(localStorage.getItem(SYNC_KEY)||'null');if(sc)syncCfg=Object.assign(syncCfg,sc)}catch(e){}
 if(!syncCfg.deviceId){syncCfg.deviceId='device_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg))}
-var db={name:'حساب‌کده',products:[],parties:[],invoices:[],payments:[]};
-try{var s=localStorage.getItem(K);if(s)db=JSON.parse(s)}catch(e){}
 var syncAutoTimer=null;
 function save(){try{postAuto()}catch(e){console.error('postAuto',e)}try{localStorage.setItem(K,JSON.stringify(db));scheduleAutoSync()}catch(e){alert('فضای ذخیره‌سازی دستگاه کافی نیست؛ فوراً پشتیبان بگیرید.')}}
 function scheduleAutoSync(){if(!syncCfg||syncCfg.autoSync===false||!syncCfg.host||!syncCfg.token)return;clearTimeout(syncAutoTimer);syncAutoTimer=setTimeout(syncAutoRun,1800)}
@@ -59,21 +59,21 @@ async function syncReconcile(manual){
   if(remote.revision===syncCfg.revision){
    if(syncEqual(local,base)){syncAutoStatus('اطلاعات به‌روز است؛ نسخه '+remote.revision,'ok');return;}
    var put=await syncApi('/api/snapshot',{method:'PUT',body:JSON.stringify({base_revision:remote.revision,device_id:syncDevice(),data:local})});
-   db=local;localStorage.setItem(K,JSON.stringify(db));syncCfg.revision=put.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('تغییرات این دستگاه ارسال شد؛ نسخه '+put.revision,'ok');render();return;
+   db=local;save();syncCfg.revision=put.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('تغییرات این دستگاه ارسال شد؛ نسخه '+put.revision,'ok');render();return;
   }
   if(!remote.data){throw new Error('نسخه میزبان خالی است؛ ابتدا اتصال اولیه را انجام دهید.')}
-  if(syncEqual(local,base)){db=syncClone(remote.data);localStorage.setItem(K,JSON.stringify(db));syncCfg.revision=remote.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('تغییرات میزبان دریافت و روی این دستگاه اعمال شد. نسخه '+remote.revision,'ok');render();return;}
+  if(syncEqual(local,base)){db=syncClone(remote.data);save();syncCfg.revision=remote.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('تغییرات میزبان دریافت و روی این دستگاه اعمال شد. نسخه '+remote.revision,'ok');render();return;}
   var merged=syncMerge3(base,local,remote.data);
   if(merged.conflicts.length){syncRememberConflict(base,local,remote.data,merged.conflicts);syncAutoStatus('تعارض واقعی در '+merged.conflicts.length+' مورد ثبت شد؛ هیچ نسخه‌ای بازنویسی نشد. از هر دو دستگاه پشتیبان بگیرید و تعارض‌ها بررسی شوند.','bad');if(manual)alert('تعارض‌ها ذخیره شدند و هیچ داده‌ای حذف یا بازنویسی نشد. مسیرها: '+merged.conflicts.slice(0,8).join('، '));return;}
   local=merged.data;
   try{
    var put2=await syncApi('/api/snapshot',{method:'PUT',body:JSON.stringify({base_revision:remote.revision,device_id:syncDevice(),data:local})});
-   db=local;localStorage.setItem(K,JSON.stringify(db));syncCfg.revision=put2.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('ادغام هوشمند انجام شد؛ تغییرات هر دو دستگاه حفظ شد. نسخه '+put2.revision,'ok');render();return;
+   db=local;save();syncCfg.revision=put2.revision;syncCfg.lastSnapshot=JSON.stringify(db);saveSyncCfg();syncAutoStatus('ادغام هوشمند انجام شد؛ تغییرات هر دو دستگاه حفظ شد. نسخه '+put2.revision,'ok');render();return;
   }catch(e){if(e.status===409&&attempt<4)continue;throw e;}
  }
  throw new Error('سرور هم‌زمان تغییر می‌کند؛ دوباره تلاش کنید.');
 }
-function syncSetMode(v){syncCfg.mode=v;saveSyncCfg();var h=document.getElementById('syncHost');if(h)h.placeholder=v==='cloud'?'https://cloud.example.com':'http://192.168.1.10:8765';}
+function syncSetMode(){syncCfg.mode='lan';saveSyncCfg()}
 function saveSyncCfg(){try{localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg))}catch(e){}}
 function syncApi(path,opts){opts=opts||{};opts.headers=Object.assign({'Authorization':'Bearer '+syncCfg.token,'Content-Type':'application/json'},opts.headers||{});return fetch((syncCfg.host||location.origin).replace(/\/$/,'')+path,opts).then(async function(r){var j=await r.json().catch(function(){return {}});if(!r.ok){var e=new Error(j.message||('خطای ارتباط: '+r.status));e.status=r.status;e.payload=j;throw e}return j})}
 function syncConfigFromUI(){var h=$('#syncHost'),t=$('#syncToken');if(h)syncCfg.host=h.value.trim().replace(/\/$/,'');if(t)syncCfg.token=t.value.trim();saveSyncCfg()}
@@ -95,7 +95,8 @@ window.addEventListener('focus',function(){syncAutoRun()});
 document.addEventListener('visibilitychange',function(){if(!document.hidden)syncAutoRun()});
 setInterval(function(){if(navigator.onLine)syncAutoRun()},30000);
 function syncPull(){syncConfigFromUI();if(!syncCfg.host||!syncCfg.token){alert('ابتدا آدرس میزبان و کد اتصال را وارد کنید.');return}if(!confirm('اطلاعات فعلی این دستگاه با اطلاعات میزبان جایگزین می‌شود. قبل از جایگزینی یک فایل پشتیبان دانلود خواهد شد. ادامه می‌دهید؟'))return;syncApi('/api/snapshot').then(function(r){if(!r.data){alert('هنوز اطلاعاتی روی میزبان ثبت نشده است.');return}syncDownloadBackup(db,'hesabkade-backup-before-host-restore.json');syncReplaceLocal(r.data);syncCfg.revision=r.revision;syncCfg.lastSnapshot=JSON.stringify(r.data);saveSyncCfg();$('#syncState').innerHTML='<b class="in">دریافت اطلاعات از میزبان انجام شد.</b> نسخه '+r.revision;}).catch(function(e){$('#syncState').innerHTML='<b class="out">دریافت انجام نشد:</b> '+esc(e.message);});}
-
+try{var s=localStorage.getItem(K);if(s)db=JSON.parse(s)}catch(e){}
+function save(){try{postAuto()}catch(e){console.error('postAuto',e)}try{localStorage.setItem(K,JSON.stringify(db));scheduleHksSync();scheduleAutoSync()}catch(e){alert('فضای ذخیره‌سازی دستگاه کافی نیست؛ فوراً پشتیبان بگیرید.')}}
 var $=function(s){return document.querySelector(s)};
 var uid=function(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)};
 var f=function(n){return Number(Math.round((n||0)*100)/100).toLocaleString('fa-IR')};
@@ -150,11 +151,12 @@ function vDash(){
  '<div class="card"><b>کالاهای کم‌موجودی</b>'+(low.length?'<div class="sc"><table><tr><th>کالا</th><th>موجودی</th><th>حداقل</th></tr>'+low.map(function(p){return '<tr><td>'+p.name+'</td><td class="out">'+f(c.st[p.id]||0)+'</td><td>'+f(p.min||0)+'</td></tr>'}).join('')+'</table></div>':'<p class="mu">موردی نیست.</p>')+'</div>';
 }
 function vInv(){
- var l=db.invoices.slice().sort(function(a,b){return a.date<b.date?1:-1});
- return '<div class="row"><button class="btn" onclick="editPro()">+ پیش‌فاکتور جدید</button><button class="btn g" onclick="editInv()">+ فاکتور مستقیم (خرید/فروش)</button></div>'+vPro()+'<div class="card sc"><table><tr><th>شماره</th><th>نوع</th><th>تاریخ</th><th>طرف‌حساب</th><th>مبلغ</th><th>پرداختی</th><th></th></tr>'+
+ var l=db.invoices.slice().sort(function(a,b){return a.date<b.date?1:-1}),locked=hksInvoiceBlocked();
+ return (locked?'<div class="card" style="border:1px solid var(--rd,#c33)"><b class="out">صدور فاکتور موقتاً متوقف است</b><p>تا زمانی که تعارض‌های همگام‌سازی اصلاح و ارسال آن‌ها به سرور تأیید نشود، امکان ثبت فاکتور جدید یا تبدیل پیش‌فاکتور به فاکتور وجود ندارد. از بخش «اتصال و همگام‌سازی»، تعارض‌ها را بررسی کنید.</p></div>':'')+'<div class="row"><button class="btn" onclick="editPro()">+ پیش‌فاکتور جدید</button><button class="btn g" '+(locked?'disabled title="ابتدا تعارض‌های همگام‌سازی را رفع کنید"':'')+' onclick="editInv()">+ فاکتور مستقیم (خرید/فروش)</button></div>'+vPro()+'<div class="card sc"><table><tr><th>شماره</th><th>نوع</th><th>تاریخ</th><th>طرف‌حساب</th><th>مبلغ</th><th>پرداختی</th><th></th></tr>'+
  l.map(function(i){var p=Q(i.partyId);return '<tr><td>'+i.no+'</td><td class="'+(i.type=='buy'?'in':'out')+'">'+(i.ret?'برگشت از ':'')+(i.type=='buy'?'خرید (ورود)':'فروش (خروج)')+'</td><td>'+jd(i.date)+'</td><td>'+(p?p.name:'-')+'</td><td>'+f(tot(i))+'</td><td>'+f(i.paid)+'</td><td><button class="btn s" onclick="printInv(\''+i.id+'\')">چاپ / ارسال</button> <button class="btn s g" onclick="editInv(\''+i.id+'\')">ویرایش/اصلاح قیمت</button> <button class="btn s r" onclick="delInv(\''+i.id+'\')">حذف</button></td></tr>'}).join('')+'</table>'+(l.length?'':'<p class="mu">فاکتوری ثبت نشده.</p>')+'</div>';
 }
 function editInv(id){
+ if(!id&&hksInvoiceBlocked()){alert('تا زمان رفع و تأیید تعارض‌های همگام‌سازی، صدور فاکتور جدید مجاز نیست.');return}
  ed=id?JSON.parse(JSON.stringify(db.invoices.find(function(i){return i.id==id}))):{id:null,no:db.invoices.reduce(function(a,i){return Math.max(a,i.no)},0)+1,type:'sell',date:today(),partyId:'',items:[{pid:'',qty:1,price:0}],discount:0,paid:0,note:''};
  showEd();
 }
@@ -168,6 +170,7 @@ function showEd(){
 function setRow(i,k,v){var x=ed.items[i];if(k=='wid'){x.wid=v;return}if(k=='pid'){x.pid=v;var p=P(v);if(p&&ed.type=='sell')x.price=p.price||0;showEd();return}x[k]=+v;var e=$('#rt'+i);if(e)e.textContent=f(x.qty*x.price);updT()}
 function updT(){$('#gt').textContent=f(tot(ed));var e=$('#gtx');if(e)e.textContent=ed.taxRate?'(مالیات/عوارض '+ed.taxRate+'٪: '+f(invTax(ed))+')':''}
 function saveInv(){
+ if(hksInvoiceBlocked()){alert('تا زمان رفع و تأیید تعارض‌های همگام‌سازی، ثبت فاکتور مجاز نیست.');return}
  ed.items=ed.items.filter(function(x){return x.pid});
  if(!ed.partyId){alert('طرف‌حساب را انتخاب کنید');return}
  if(!ed.items.length){alert('حداقل یک کالا لازم است');return}
@@ -225,12 +228,10 @@ function vKar(){
  var op=db.products.filter(function(p){return (p.oq||0)&&(!kp||p.id==kp)}).map(function(p){return '<tr><td>-</td><td>اولیه</td><td>'+p.name+'</td><td class="in">'+f(p.oq)+'</td><td></td><td>'+f(p.oc)+'</td><td>'+f(p.oq)+'</td></tr>'}).join('');
  return '<div class="row"><select onchange="kp=this.value;render()"><option value="">همه کالاها</option>'+db.products.map(function(p){return '<option value="'+p.id+'"'+(p.id==kp?' selected':'')+'>'+p.name+'</option>'}).join('')+'</select></div><div class="card sc"><table><tr><th>تاریخ</th><th>فاکتور</th><th>کالا</th><th>ورود</th><th>خروج</th><th>قیمت</th><th>مانده</th></tr>'+op+m.map(function(x){var p=P(x.pid);return '<tr><td>'+jd(x.date)+'</td><td>'+x.no+'</td><td>'+(p?p.name:'')+'</td><td class="in">'+(x.type=='buy'?f(x.qty):'')+'</td><td class="out">'+(x.type=='sell'?f(x.qty):'')+'</td><td>'+f(x.price)+'</td><td>'+f(x.bal)+'</td></tr>'}).join('')+'</table></div>';
 }
-function vSync(){return vHks()+vSyncOld()}
-function vSyncOld(){
- var host=syncCfg.host||(location.protocol==='http:'||location.protocol==='https:'?location.origin:'');
- return '<div class="card"><b>اتصال ابری و آفلاین حساب‌کده</b><p class="mu">برنامه روی هر دستگاه مستقل کار می‌کند و اطلاعات ابتدا روی همان دستگاه ذخیره می‌شود. هنگام دسترسی به سرور، تغییرات به‌صورت خودکار ارسال می‌شوند. در قطع اینترنت، داده‌ها محلی می‌مانند.</p><label>نوع اتصال</label><select id="syncMode" onchange="syncSetMode(this.value)"><option value="lan" '+(syncCfg.mode!=='cloud'?'selected':'')+'>سرور محلی (Wi-Fi بدون اینترنت)</option><option value="cloud" '+(syncCfg.mode==='cloud'?'selected':'')+'>سرور ابری (از طریق اینترنت)</option></select><label>نشانی سرور</label><input id="syncHost" dir="ltr" placeholder="'+(syncCfg.mode==='cloud'?'https://cloud.example.com':'http://192.168.1.10:8765')+'" value="'+esc(host)+'"><label>کد اتصال / توکن</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn" onclick="syncTest()">بررسی اتصال</button><button class="btn g" onclick="syncRun()">اتصال اولیه / همگام‌سازی</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت اطلاعات سرور</button><button class="btn" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">همگام‌سازی خودکار: '+(syncCfg.autoSync===false?'خاموش':'روشن')+' — تغییرات محلی پس از اتصال دوباره ارسال می‌شوند. تغییرات مستقل به‌صورت هوشمند ادغام می‌شوند؛ تعارض‌های مالی یا تغییر هم‌زمان یک فیلد ثبت می‌شوند و بدون حذف داده متوقف می‌مانند.</p></div>'+
- '<div class="card"><b>انتخاب فضای ابری یا سرور شخصی</b><ul><li>سرور ابری اجاره‌ای: یک دامنه با HTTPS و سرویس حساب‌کده روی آن نصب می‌شود.</li><li>سرور اختصاصی: همین سرویس روی سرور یا هاست سازگار خودتان نصب می‌شود.</li><li>سرور محلی: روی کامپیوتر ویندوزی در شبکه Wi-Fi اجرا می‌شود و اینترنت نمی‌خواهد.</li></ul><p class="mu">در هر سه حالت باید سرویس API حساب‌کده روی سرور نصب باشد؛ وارد کردن آدرس یک هاست خالی به‌تنهایی کافی نیست. برای سرور اینترنتی فقط از HTTPS استفاده کنید.</p></div>'+
- '<div class="card"><b>رفتار آفلاین و ایمنی اطلاعات</b><p>ثبت‌ها در دستگاه ذخیره می‌شوند. با برگشت اینترنت، دستگاه تغییرات محلی را در صورت ثابت بودن نسخه سرور خودکار ارسال می‌کند. اگر هم دستگاه و هم سرور جداگانه تغییر کرده باشند، ارسال خودکار متوقف می‌شود تا اطلاعات حذف یا جایگزین نشوند. ادغام هوشمند رکوردبه‌رکورد و مدیریت تعارض چندکاربره هنوز در مرحله بعدی است.</p></div>';
+function vSync(){return vSyncLan()+vHks()}
+function vSyncLan(){
+ var host=syncCfg.host||'';
+ return '<div class="card"><b>همگام‌سازی در شبکه محلی Wi-Fi (LAN)</b><p class="mu">برای همگام‌سازی بدون اینترنت، دستگاه‌ها را به یک Wi-Fi وصل کنید و نشانی سرور محلی را وارد کنید. اطلاعات ابتدا روی همین دستگاه ذخیره می‌شود.</p><label>نشانی سرور محلی</label><input id="syncHost" dir="ltr" placeholder="http://192.168.1.10:8765" value="'+esc(host)+'"><label>کد اتصال سرور محلی</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn g" onclick="syncTest()">بررسی اتصال</button><button class="btn" onclick="syncRun()">اتصال / همگام‌سازی</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت از سرور محلی</button><button class="btn g" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">همگام‌سازی خودکار: '+(syncCfg.autoSync===false?'خاموش':'روشن')+' — تغییرات مستقل ادغام می‌شوند و تعارض‌ها بدون بازنویسی خودکار نگه داشته می‌شوند.</p></div>'
 }
 function vSet(){
  return '<div class="card"><b>هشدار چک‌ها</b><label>چک‌های دریافتی (قرمز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ai')+'" oninput="setAl(\'ai\',this.value)"><label>چک‌های پرداختی (سبز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ao')+'" oninput="setAl(\'ao\',this.value)"></div>'+
@@ -312,6 +313,7 @@ function editPro(id){
  ed.pro=true;ed.type='sell';showEd();
 }
 function savePro(fin){
+ if(fin&&hksInvoiceBlocked()){alert('تا زمان رفع و تأیید تعارض‌های همگام‌سازی، صدور فاکتور نهایی مجاز نیست.');return}
  ed.items=ed.items.filter(function(x){return x.pid});
  if(!ed.partyId){alert('مشتری را انتخاب کنید');return}
  if(!ed.items.length){alert('حداقل یک کالا لازم است');return}
@@ -632,16 +634,33 @@ function vRep(){
 /* ===== سرور مرکزی حساب‌کده: ورود با حساب کاربری و همگام‌سازی (hk-sync.js) ===== */
 var hks=window.HKSync?HKSync.create({getDb:function(){return db},storage:localStorage,onApplied:function(){save();if(tab=='sync')render()}}):null,hksMsg='',hksBusy=false;
 function vHks(){
- if(!hks)return '';var s=hks.status(),h='<div class="card"><b>سرور مرکزی حساب‌کده (ورود با حساب کاربری)</b>';
- if(!s.loggedIn){h+='<p class="mu">برای کار چنددستگاهه وارد شوید. رمز عبور روی دستگاه ذخیره نمی‌شود. فقط نشانی https معتبر است.</p><label>نشانی سرور</label><input id="hksUrl" dir="ltr" placeholder="https://api.example.com" value="'+esc(s.url||'')+'"><label>نام کاربری</label><input id="hksU" dir="ltr" autocomplete="username"><label>رمز عبور</label><input id="hksP" type="password" autocomplete="current-password"><label>شناسه شرکت (اختیاری)</label><input id="hksC" dir="ltr"><div class="row" style="margin-top:8px"><button class="btn" onclick="hksLogin()">ورود</button></div>'+(s.pending?'<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>':'')}
- else{h+='<p>وارد شده‌اید ('+esc(s.role)+') — '+esc(s.url)+'</p><p class="mu">منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">خروج</button></div>'+
-  '<p class="mu">اسناد حسابداری خودکار و حساب‌های تفصیلی اشخاص همگام نمی‌شوند و هر دستگاه از روی فاکتورها و پرداخت‌ها خودش می‌سازد. شماره فاکتور و سند ممکن است میان دستگاه‌های آفلاین تکراری شود.</p>'}
+ if(!hks)return '';
+ var s=hks.status(),h='<div class="card"><b>اتصال حساب و همگام‌سازی حساب‌کده</b><p class="mu">اتصال حساب اختیاری است. برنامه بدون اینترنت و بدون اتصال حساب روی همین دستگاه کار می‌کند؛ اطلاعات ابتدا در پایگاه داده محلی ذخیره می‌شود و پس از اتصال اینترنت به فضای اختصاصی حساب شما در سرور حساب‌کده همگام می‌شود. هیچ اطلاعات حسابداری در سرویس ایمیل ذخیره نمی‌شود.</p>';
+ if(!s.loggedIn){
+  h+='<label>نشانی سرور حساب‌کده</label><input id="hksUrl" dir="ltr" placeholder="https://api.example.com" value="'+esc(s.url||'')+'"><label>نشانی Gmail</label><input id="hksEmail" type="email" dir="ltr" autocomplete="email" placeholder="name@gmail.com" value="'+esc(s.pendingEmail||s.email||'')+'"><div class="row" style="margin-top:8px"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksRequestCode()">ارسال کد تأیید به ایمیل</button></div>';
+  if(s.pendingEmail)h+='<label>کد تأیید ۶ رقمی</label><input id="hksCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="123456"><div class="row"><button class="btn g" '+(hksBusy?'disabled':'')+' onclick="hksVerifyCode()">تأیید Gmail و اتصال حساب</button></div><p class="mu">کد به '+esc(s.pendingEmail)+' ارسال شده و ۱۰ دقیقه اعتبار دارد.</p>';
+  h+='<p class="mu">پس از تأیید، برای این Gmail فضای داده مستقل ایجاد یا بازیابی می‌شود. کد تأیید فقط برای اثبات مالکیت ایمیل است و رمز عبور ذخیره نمی‌شود.</p>';
+  if(s.pending)h+='<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>';
+ }else{
+  h+='<p>حساب متصل: <b dir="ltr">'+esc(s.email)+'</b></p><p class="mu">سرور: '+esc(s.url)+' | منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">خروج از حساب</button></div><p class="mu">تغییرات آفلاین روی دستگاه می‌مانند و پس از اتصال اینترنت ارسال می‌شوند. در اتصال اولیه، رکوردهای متفاوت محلی و سرور بدون بازنویسی خودکار به‌عنوان تعارض نمایش داده می‌شوند.</p>';
+ }
  if(s.lastError)h+='<p class="out">'+esc(s.lastError)+'</p>';if(hksMsg)h+='<p class="mu">'+esc(hksMsg)+'</p>';
- h+=s.conflicts.map(function(c){return '<div class="card" style="border:1px solid var(--rd,#c33)"><b>تعارض: '+esc(c.op.entity)+' / '+esc(c.op.entity_id)+'</b><p class="mu">'+esc(c.reason)+'. نسخه سرور بازنویسی نشده است. کدام نسخه معتبر است؟</p><div class="row"><button class="btn g" onclick="hksResolve(\''+c.op.op_id+'\',\'server\')">نگه‌داشتن نسخه سرور</button><button class="btn" onclick="hksResolve(\''+c.op.op_id+'\',\'mine\')">ارسال نسخه من</button></div></div>'}).join('');
+ h+=s.conflicts.map(function(c){var raw='';try{raw=c.op.payload?JSON.stringify(JSON.parse(c.op.payload),null,2):JSON.stringify({id:c.op.entity_id},null,2)}catch(e){raw=String(c.op.payload||'{}')}return '<div class="card" style="border:1px solid var(--rd,#c33)"><b>تعارض: '+esc(c.op.entity)+' / '+esc(c.op.entity_id)+'</b><p class="mu">'+esc(c.reason)+'. نسخه سرور دست‌نخورده می‌ماند. می‌توانید نسخه محلی را اصلاح و ارسال کنید یا نسخه سرور را نگه دارید.</p><label>اصلاح دستی نسخه محلی (JSON)</label><textarea id="hksConflict_'+esc(c.op.op_id)+'" rows="8" dir="ltr" style="font-family:monospace;direction:ltr;text-align:left">'+esc(raw)+'</textarea><div class="row"><button class="btn" onclick="hksEditConflict(\''+c.op.op_id+'\')">تأیید اصلاح و ارسال به سرور</button><button class="btn g" onclick="hksResolve(\''+c.op.op_id+'\',\'server\')">نگه‌داشتن نسخه سرور</button><button class="btn" onclick="hksResolve(\''+c.op.op_id+'\',\'mine\')">ارسال نسخه فعلی من</button></div></div>'}).join('');
  return h+'</div>'}
-function hksLogin(){var url=$('#hksUrl').value,old=hks.status().url;if(old&&url.trim().replace(/\/+$/,'')!==old&&!confirm('سرور عوض می‌شود و وضعیت همگام‌سازی قبلی صفر می‌شود. ادامه می‌دهید؟'))return;
- hks.login(url,$('#hksU').value.trim(),$('#hksP').value,$('#hksC').value.trim()).then(function(){hksMsg='';$('#hksP')&&($('#hksP').value='');render();if(confirm('برای اولین بار همگام‌سازی شود؟ اگر روی سرور داده‌ای هست، رکوردهای هم‌شناسه با نسخه سرور جایگزین می‌شوند و داده‌های محلی دیگر به سرور اضافه می‌شوند.'))hksSync()}).catch(function(e){hksMsg='ورود ناموفق: '+(e.message||e);render()})}
+function hksRequestCode(){
+ if(hksBusy)return;var url=$('#hksUrl').value,email=$('#hksEmail').value;hksBusy=true;render();
+ hks.requestCode(url,email).then(function(){hksMsg='کد تأیید ارسال شد. صندوق ورودی و پوشه هرزنامه را بررسی کنید.'}).catch(function(e){hksMsg='ارسال کد انجام نشد: '+(e.message||e)}).then(function(){hksBusy=false;render()})
+}
+function hksVerifyCode(){
+ if(hksBusy)return;hksBusy=true;var email=$('#hksEmail').value,code=$('#hksCode').value;render();
+ hks.verifyCode(email,code).then(function(){hksMsg='حساب تأیید شد؛ همگام‌سازی آغاز می‌شود.';return hks.sync()}).catch(function(e){hksMsg='تأیید یا همگام‌سازی انجام نشد: '+(e.message||e)}).then(function(){hksBusy=false;render()})
+}
 function hksSync(){if(hksBusy)return;hksBusy=true;render();hks.sync().then(function(){hksBusy=false;render()},function(e){hksBusy=false;hksMsg=String(e.message||e);render()})}
+var hksTimer=null;function scheduleHksSync(){if(!hks||!hks.status().loggedIn||!navigator.onLine)return;clearTimeout(hksTimer);hksTimer=setTimeout(function(){if(!document.hidden)hksSync()},1800)}
+function hksInvoiceBlocked(){if(!hks)return false;var st=hks.status();return !!(st.conflicts&&st.conflicts.length)||!!st.conflictResolutionPending}
+function hksEditConflict(id){var el=$('#hksConflict_'+id);if(!el){hksMsg='کادر اصلاح تعارض پیدا نشد.';render();return}var data;try{data=JSON.parse(el.value)}catch(e){alert('ساختار JSON معتبر نیست؛ لطفاً متن اصلاح‌شده را بررسی کنید.');return}hks.updateConflict(id,data).then(function(){return hks.resolve(id,'mine')}).then(function(){hksMsg='اصلاح ثبت شد؛ در انتظار تأیید سرور…';render();hksSync()},function(e){hksMsg='اصلاح تعارض انجام نشد: '+String(e.message||e);render()})}
 function hksResolve(id,ch){if(ch==='server'&&!confirm('نسخه محلی این رکورد با نسخه سرور جایگزین می‌شود.'))return;hks.resolve(id,ch).then(function(){render();if(ch==='mine')hksSync()},function(e){hksMsg=String(e.message||e);render()})}
 setInterval(function(){if(hks&&hks.status().loggedIn&&navigator.onLine&&!hksBusy)hksSync()},120000);
 window.addEventListener('online',function(){if(hks&&hks.status().loggedIn&&!hksBusy)hksSync()});
+
+render();

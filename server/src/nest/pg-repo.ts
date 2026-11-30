@@ -18,6 +18,7 @@ export class PgRepo implements Repo {
   }
   async putEntity(e: Omit<Stored, 'seq'>) {
     const r = await this.c.query("INSERT INTO entities(company_id,entity,entity_id,version,data,deleted) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(company_id,entity,entity_id) DO UPDATE SET version=excluded.version,data=excluded.data,deleted=excluded.deleted,seq=nextval(pg_get_serial_sequence('entities','seq')),updated_at=now() RETURNING seq", [this.company, e.entity, e.entity_id, e.version, e.data, e.deleted]);
+    await this.c.query("UPDATE sync_conflicts SET status='resolved' WHERE company_id=$1 AND entity=$2 AND entity_id=$3 AND status='open'", [this.company, e.entity, e.entity_id]);
     return +r.rows[0].seq;
   }
   async findJournalByKey(key: string) { const r = await this.c.query("SELECT entity,entity_id,version,data,deleted,seq FROM entities WHERE entity='journals' AND NOT deleted AND data->>'key'=$1 LIMIT 1", [key]); const x = r.rows[0]; return x && { ...x, version: +x.version, seq: +x.seq }; }
