@@ -11,7 +11,7 @@ function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) return walk(file);
-    return entry.isFile() && /^MainActivity\\.(java|kt)$/.test(entry.name) ? [file] : [];
+    return entry.isFile() && /^MainActivity\.(java|kt)$/.test(entry.name) ? [file] : [];
   });
 }
 
@@ -43,15 +43,15 @@ if (java) {
     'import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;',
     'import ee.forgr.capacitor.social.login.SocialLoginPlugin;'
   ];
-  const packageEnd = source.match(/^package\\s+[^;]+;\\s*/m);
+  const packageEnd = source.match(/^package\s+[^;]+;\s*/m);
   if (!packageEnd) {
     console.error('اعلان package در MainActivity.java پیدا نشد؛ فایل بدون تغییر باقی ماند:', file);
     process.exit(1);
   }
   const at = packageEnd.index + packageEnd[0].length;
-  source = source.slice(0, at) + '\\n' + imports.join('\\n') + '\\n' + source.slice(at);
+  source = source.slice(0, at) + '\n' + imports.join('\n') + '\n' + source.slice(at);
 
-  const classPattern = /public\\s+class\\s+MainActivity\\s+extends\\s+BridgeActivity(\\s*\\{)/;
+  const classPattern = /public\s+class\s+MainActivity\s+extends\s+BridgeActivity(\s*\{)/;
   if (!classPattern.test(source)) {
     console.error('ساختار کلاس MainActivity.java ناشناخته است؛ فایل بدون تغییر باقی ماند:', file);
     process.exit(1);
@@ -91,15 +91,15 @@ if (java) {
     'ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin',
     'ee.forgr.capacitor.social.login.SocialLoginPlugin'
   ];
-  const packageLine = source.match(/^package\\s+[^\\r\\n]+/m);
+  const packageLine = source.match(/^package\s+[^\r\n]+/m);
   if (!packageLine) {
     console.error('package declaration in MainActivity.kt was not found; file left unchanged:', file);
     process.exit(1);
   }
   const at = packageLine.index + packageLine[0].length;
-  source = source.slice(0, at) + '\\n\\n' + imports.join('\\n') + source.slice(at);
+  source = source.slice(0, at) + '\n\n' + imports.join('\n') + source.slice(at);
 
-  const classPattern = /class\\s+MainActivity\\s*:\\s*BridgeActivity\\s*\\(\\s*\\)/;
+  const classPattern = /class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)/;
   if (!classPattern.test(source)) {
     console.error('Unrecognized MainActivity.kt class declaration; file left unchanged:', file);
     process.exit(1);
