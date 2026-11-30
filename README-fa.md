@@ -9,15 +9,15 @@
 | `pwa/` | بسته PWA: index.html، manifest، service worker، آیکون‌ها، کلاینت همگام‌سازی |
 | `android/` | پروژه Capacitor + SQLite، دستور ساخت APK در `README-fa.md` همان پوشه (**APK ساخته نشده**) |
 | `server/` | بک‌اند NestJS/PostgreSQL، Docker، راهنمای راه‌اندازی (`README-server-fa.md`) |
-| `database/` | `sqlite-schema.sql` (اندروید)، `001..003` (PostgreSQL) |
-| `tests/` | ۱۹۸ آزمون خودکار: `node tests/run-all.js` (Node.js) |
+| `database/` | `sqlite-schema.sql` (اندروید)، `001..004` (PostgreSQL) |
+| `tests/` | ۱۰۸ آزمون خودکار: `node tests/run-all.js` (Node.js) |
 
 ## شروع سریع
 - **استفاده محلی:** `app/hesabkade.html` را باز کنید؛ داده روی همان مرورگر ذخیره می‌شود. پشتیبان JSON را مرتب بگیرید.
 - **PWA:** پوشه `pwa/` را روی هاست HTTPS آپلود کنید؛ در Chrome/Edge نصب کنید.
 - **اندروید:** `android/README-fa.md`.
 - **سرور:** `server/README-server-fa.md`.
-- **ورود به سرور:** تب «اتصال ابری» ▸ «سرور مرکزی حساب‌کده».
+- **ورود به سرور:** تب «اتصال و همگام‌سازی»: LAN روی Wi-Fi یا ورود اختیاری Gmail برای سرور حساب‌کده.
 
-## همگام‌سازی با Google Drive (افزوده‌شده)
-تب «اتصال ابری» ▸ کارت «همگام‌سازی با Google Drive». راه‌اندازی، محدودیت‌ها و نحوه کار: **README-gdrive-fa.md**. فایل جدید: `pwa/hk-gdrive.js` (در نسخه تک‌فایلی داخل HTML قرار دارد).
+## اتصال اختیاری Gmail
+در تب «اتصال و همگام‌سازی»، کاربر می‌تواند Gmail خود را با کد یک‌بارمصرف تأیید کند. برنامه بدون اتصال حساب هم به‌صورت محلی و آفلاین کار می‌کند. Gmail فقط شناسه حساب است؛ داده‌ها در فضای اختصاصی PostgreSQL حساب‌کده نگهداری می‌شوند. راه‌اندازی SMTP و API در `server/README-server-fa.md` توضیح داده شده است.
