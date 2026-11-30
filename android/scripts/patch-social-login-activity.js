@@ -3,7 +3,7 @@
    Safe to run repeatedly and preserves the existing activity implementation. */
 const fs = require('fs');
 const path = require('path');
-const androidRoot = path.resolve(__dirname, '..');
+const androidRoot = path.resolve(__dirname, '..', 'android');
 const sourceRoot = path.join(androidRoot, 'app', 'src', 'main');
 
 function walk(dir) {
