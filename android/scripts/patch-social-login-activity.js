@@ -32,8 +32,7 @@ if (source.includes('ModifiedMainActivityForSocialLoginPlugin')) {
   process.exit(0);
 }
 
-const java = file.endsWith('.java');
-if (java) {
+if (file.endsWith('.java')) {
   const imports = [
     'import android.content.Intent;',
     'import android.util.Log;',
@@ -85,15 +84,15 @@ if (java) {
   const imports = [
     'import android.content.Intent',
     'import android.util.Log',
-    'com.getcapacitor.Plugin',
-    'com.getcapacitor.PluginHandle',
+    'import com.getcapacitor.Plugin',
+    'import com.getcapacitor.PluginHandle',
     'ee.forgr.capacitor.social.login.GoogleProvider',
     'ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin',
     'ee.forgr.capacitor.social.login.SocialLoginPlugin'
   ];
   const packageLine = source.match(/^package\s+[^\r\n]+/m);
   if (!packageLine) {
-    console.error('package declaration in MainActivity.kt was not found; file left unchanged:', file);
+    console.error('package declaration in MainActivity.kt پیدا نشد؛ فایل بدون تغییر باقی ماند:', file);
     process.exit(1);
   }
   const at = packageLine.index + packageLine[0].length;
@@ -101,12 +100,12 @@ if (java) {
 
   const classPattern = /class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)/;
   if (!classPattern.test(source)) {
-    console.error('Unrecognized MainActivity.kt class declaration; file left unchanged:', file);
+    console.error('ساختار کلاس MainActivity.kt ناشناخته است؛ فایل بدون تغییر باقی ماند:', file);
     process.exit(1);
   }
   source = source.replace(classPattern, 'class MainActivity : BridgeActivity(), ModifiedMainActivityForSocialLoginPlugin');
   const close = source.lastIndexOf('}');
-  if (close < 0) throw new Error('MainActivity.kt class body not found');
+  if (close < 0) throw new Error('پایان کلاس MainActivity.kt پیدا نشد');
   const methods = `
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
