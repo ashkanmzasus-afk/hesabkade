@@ -123,6 +123,6 @@ const otpHash = (email: string, code: string) => createHmac('sha256', OTP_SECRET
 async function main() {
   const app = await NestFactory.create(AppModule); app.setGlobalPrefix('api/v1'); app.useGlobalPipes(new ValidationPipe());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(',').filter(Boolean) }); // فقط مبدأهای مجاز
-  app.set('trust proxy', 1); await app.listen(+(process.env.PORT || 3000), '0.0.0.0'); // در Docker؛ دسترسی عمومی فقط از طریق reverse proxy و HTTPS
+  app.getHttpAdapter().getInstance().set('trust proxy', 1); await app.listen(+(process.env.PORT || 3000), '0.0.0.0'); // در Docker؛ دسترسی عمومی فقط از طریق reverse proxy و HTTPS
 }
 main();
