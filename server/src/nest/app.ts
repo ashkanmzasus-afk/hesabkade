@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Module, Controller, Post, Get, Body, Query, Req, UseGuards, CanActivate, ExecutionContext, UnauthorizedException, Injectable, HttpException, ValidationPipe } from '@nestjs/common';
 import { Pool } from 'pg';
 import { hashPassword, verifyPassword, signToken, verifyToken, afterFailedLogin, isLocked } from '../core/auth';
@@ -50,7 +51,7 @@ const attempts = new Map<string, { n: number; t: number }>(); // محدودیت 
 }
 @Module({ controllers: [AuthController, SyncController], providers: [JwtGuard] }) class AppModule {}
 async function main() {
-  const app = await NestFactory.create(AppModule); app.setGlobalPrefix('api/v1'); app.useGlobalPipes(new ValidationPipe());
+  const app = await NestFactory.create<NestExpressApplication>(AppModule); app.setGlobalPrefix('api/v1'); app.useGlobalPipes(new ValidationPipe());
   app.enableCors({ origin: (process.env.CORS_ORIGINS || '').split(',').filter(Boolean) }); // فقط مبدأهای مجاز
   app.set('trust proxy', 1); await app.listen(+(process.env.PORT || 3000), '127.0.0.1'); // پشت nginx با HTTPS
 }
