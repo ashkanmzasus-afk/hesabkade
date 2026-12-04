@@ -25,13 +25,24 @@ export function signToken(claims: { sub: string; company: string; role: Role }, 
   return `${head}.${body}.${b64(createHmac('sha256', secret).update(`${head}.${body}`).digest())}`;
 }
 export function verifyToken(t: string, secret: string, now = Date.now()): { sub: string; company: string; role: Role } | null {
-  const [h, b, s] = t.split('.');
-  if (!h || !b || !s) return null;
-  const sig = createHmac('sha256', secret).update(`${h}.${b}`).digest();
-  const got = Buffer.from(s, 'base64url');
-  if (got.length !== sig.length || !timingSafeEqual(got, sig)) return null;
-  const c = JSON.parse(Buffer.from(b, 'base64url').toString());
-  return c.exp * 1000 > now ? c : null;
+  try {
+    if (!secret || secret.length < 32 || typeof t !== 'string') return null;
+    const parts = t.split('.');
+    if (parts.length !== 3 || parts.some(x => !x)) return null;
+    const [h, b, s] = parts;
+    const header = JSON.parse(Buffer.from(h, 'base64url').toString());
+    if (header?.alg !== 'HS256' || header?.typ !== 'JWT') return null;
+    const sig = createHmac('sha256', secret).update(`${h}.${b}`).digest();
+    const got = Buffer.from(s, 'base64url');
+    if (got.length !== sig.length || !timingSafeEqual(got, sig)) return null;
+    const c = JSON.parse(Buffer.from(b, 'base64url').toString());
+    if (!c || typeof c.sub !== 'string' || typeof c.company !== 'string' ||
+        !['owner', 'accountant', 'warehouse', 'sales', 'viewer'].includes(c.role) ||
+        !Number.isFinite(c.exp) || c.exp * 1000 <= now) return null;
+    return { sub: c.sub, company: c.company, role: c.role };
+  } catch {
+    return null;
+  }
 }
 const W: Record<Role, string[] | '*'> = {
   owner: '*', accountant: '*', viewer: [],
