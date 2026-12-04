@@ -692,7 +692,7 @@ function vRep(){
 /* ===== سرور مرکزی حساب‌کده: ورود با حساب کاربری و همگام‌سازی (hk-sync.js) ===== */
 var hks=window.HKSync?HKSync.create({getDb:function(){return db},storage:localStorage,onApplied:function(){save();if(tab=='sync')render()}}):null,hksMsg='',hksBusy=false;
 function vHks(){
- if(!hks)return '';
+ if(!hks)return '<div class="card"><b class="out">ماژول اتصال به سرور بارگذاری نشده است</b><p class="mu">فایل همگام‌سازی حساب‌کده در این نسخه اجرا نشده است. اتصال LAN فعال می‌ماند، اما تا بارگذاری موفق ماژول سرور مرکزی، ورود به حساب و همگام‌سازی هاست در دسترس نیست.</p></div>';
  var s=hks.status(),h='<div class="card"><b>اتصال حساب و همگام‌سازی حساب‌کده</b><p class="mu">اتصال حساب اختیاری است. برنامه بدون اینترنت و بدون اتصال حساب روی همین دستگاه کار می‌کند؛ اطلاعات ابتدا در پایگاه داده محلی ذخیره می‌شود و پس از اتصال اینترنت به فضای اختصاصی حساب شما در سرور حساب‌کده همگام می‌شود. هیچ اطلاعات حسابداری در سرویس ایمیل ذخیره نمی‌شود.</p>';
  if(!s.loggedIn){
   h+='<label>نشانی سرور حساب‌کده</label><input id="hksUrl" dir="ltr" placeholder="https://api.example.com" value="'+esc(s.url||'')+'"><label>نشانی Gmail</label><input id="hksEmail" type="email" dir="ltr" autocomplete="email" placeholder="name@gmail.com" value="'+esc(s.pendingEmail||s.email||'')+'"><div class="row" style="margin-top:8px"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksRequestCode()">ارسال کد تأیید به ایمیل</button></div>';
