@@ -1,0 +1,52 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '../pwa');
+const mime = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+  '.json': 'application/json',
+  '.css': 'text/css; charset=utf-8'
+};
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    const target = path.resolve(root, '.' + pathname);
+    if (!target.startsWith(root + path.sep) && target !== path.join(root, 'index.html')) {
+      res.writeHead(403).end('Forbidden'); return;
+    }
+    fs.readFile(target, (err, data) => {
+      if (err) { res.writeHead(404).end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': mime[path.extname(target)] || 'application/octet-stream' });
+      res.end(data);
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') pageErrors.push(m.text()); });
+  try {
+    await page.goto('http://127.0.0.1:' + server.address().port + '/index.html', { waitUntil: 'networkidle' });
+    await page.waitForSelector('#app .grid', { timeout: 10000 });
+    const logo = await page.locator('#hd img').evaluate(img => ({ complete: img.complete, width: img.naturalWidth, height: img.naturalHeight }));
+    assert.ok(logo.complete && logo.width > 0 && logo.height > 0, 'Header logo did not load');
+    await page.locator('#nav button').filter({ hasText: 'تنظیمات' }).click();
+    const businessName = page.locator('input[oninput*="db.name=this.value"]');
+    await businessName.fill('آزمایش رابط کاربری');
+    assert.equal(await page.locator('#hdName').textContent(), 'آزمایش رابط کاربری', 'Business name setting did not update header');
+    assert.deepEqual(pageErrors, [], 'Browser reported JavaScript errors');
+    process.stdout.write('PASS: PWA renders dashboard, logo loads, settings interaction works, and browser reports no JS errors.\n');
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });
