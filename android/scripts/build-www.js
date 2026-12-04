@@ -19,7 +19,6 @@ html = html.replace(app[0],
   '<script src="js/hk-sync.js"></script>' +
   '<script src="js/hk-boot.js"></script>');
 html = html.replace(/<script src="hk-sync\.js"><\/script>\s*/g, '');
-html = html.replace(/<script src="hk-gdrive\.js"><\/script>\s*/g, '');
 if (serviceWorker) html = html.replace(serviceWorker[0], '');
 html = html.replace(/<div id="pwaBar"[\s\S]*?<\/div>\s*/, '');
 html = html.replace(/<link rel="manifest"[^>]*>\s*/, '');
