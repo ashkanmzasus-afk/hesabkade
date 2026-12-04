@@ -29,4 +29,19 @@ fs.copyFileSync(path.join(sourceDir, 'hk-sync.js'), path.join(www, 'js/hk-sync.j
 const schema = fs.readFileSync(path.join(root, 'db/sqlite-schema.sql'), 'utf8');
 fs.writeFileSync(path.join(www, 'js/hk-schema.js'), 'HKStore.SCHEMA=' + JSON.stringify(schema) + ';');
 fs.cpSync(path.join(sourceDir, 'icons'), path.join(www, 'icons'), { recursive: true });
+// Fail the Android build if the hosted-sync client or real header logo is missing.
+const builtApp = fs.readFileSync(path.join(www, 'js/app.js'), 'utf8');
+const builtHtml = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
+const required = [
+  [path.join(www, 'js/hk-sync.js'), 'hosted sync client'],
+  [path.join(www, 'icons/logo.png'), 'header logo image']
+];
+for (const [file, label] of required) {
+  if (!fs.existsSync(file) || fs.statSync(file).size === 0) throw new Error('Missing Android asset: ' + label + ' (' + file + ')');
+}
+if (!builtHtml.includes('js/hk-sync.js') || !builtApp.includes('function vHks') || !builtApp.includes('اتصال حساب و همگام‌سازی حساب‌کده')) {
+  throw new Error('Hosted server connection UI/client was not included in the Android web bundle');
+}
+if (!builtHtml.includes('icons/logo.png')) throw new Error('Header logo reference is missing from Android index.html');
+console.log('Android web assets verified: hosted server sync UI, hk-sync.js, and logo.png');
 console.log('Android web assets ready:', fs.readdirSync(www).join(', '));
