@@ -1,5 +1,5 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert');
-const {DatabaseSync}=require('node:sqlite');
+const {DatabaseSync}=require('node:sqlite'),os=require('node:os'),path=require('node:path');
 const HK=require('../android/src/js/hk-store.js');HK.SCHEMA=fs.readFileSync(__dirname+'/../database/sqlite-schema.sql','utf8');
 let fails=0;const ok=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n);if(!c)fails++};
 function driver(file){const d=new DatabaseSync(file);return {raw:d,exec:async s=>d.exec(s),all:async(q,p)=>d.prepare(q).all(...(p||[])).map(r=>({...r})),
@@ -15,7 +15,7 @@ db.payments=[{id:'y1',partyId:'c1',amount:100,date:'2026-01-07',note:'x'}];db.ch
 db.transfers=[{id:'t1',no:1,date:'2026-01-08',from:'wh_main',to:'wh_main',items:[{pid:'p1',qty:1}]}];save();`,ctx);
 const DB=JSON.parse(JSON.stringify(vm.runInContext('db',ctx)));
 (async()=>{
- const f='/mnt/data/hk-test.sqlite';try{fs.unlinkSync(f)}catch(e){}
+ const f=path.join(os.tmpdir(),'hesabkade-sqlite-test-'+process.pid+'.sqlite');try{fs.unlinkSync(f)}catch(e){}
  let st=await HK.open(driver(f));
  await HK.persist(st,DB,{noOutbox:true});
  ok('legacy migration writes no outbox flood',(await HK.pending(st)).length===0);
