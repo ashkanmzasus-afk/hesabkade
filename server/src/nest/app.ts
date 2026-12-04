@@ -54,7 +54,7 @@ const otpHash = (email: string, code: string) => createHmac('sha256', OTP_SECRET
   }
   @Post('verify-code') async verifyCode(@Body() b: {email:string;code:string;device_id?:string}) {
     const email = String(b?.email || '').trim().toLowerCase(), code = String(b?.code || '').trim();
-    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(email) || !/^\\d{6}$/.test(code)) throw new HttpException('نشانی Gmail یا کد تأیید نامعتبر است', 400);
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(email) || !/^\d{6}$/.test(code)) throw new HttpException('نشانی Gmail یا کد تأیید نامعتبر است', 400);
     const c = await pool.connect();
     try {
       await c.query('BEGIN');
