@@ -15,7 +15,7 @@ db.payments=[{id:'y1',partyId:'c1',amount:100,date:'2026-01-07',note:'x'}];db.ch
 db.transfers=[{id:'t1',no:1,date:'2026-01-08',from:'wh_main',to:'wh_main',items:[{pid:'p1',qty:1}]}];save();`,ctx);
 const DB=JSON.parse(JSON.stringify(vm.runInContext('db',ctx)));
 (async()=>{
- const f='/tmp/hk-test.sqlite';try{fs.unlinkSync(f)}catch(e){}
+ const f='/mnt/data/hk-test.sqlite';try{fs.unlinkSync(f)}catch(e){}
  let st=await HK.open(driver(f));
  await HK.persist(st,DB,{noOutbox:true});
  ok('legacy migration writes no outbox flood',(await HK.pending(st)).length===0);
