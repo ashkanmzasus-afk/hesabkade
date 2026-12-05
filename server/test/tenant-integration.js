@@ -24,6 +24,7 @@ async function login(username) {
   const entityId = randomUUID();
   const verify = require('../dist/core/auth').verifyToken(tokenA, process.env.JWT_SECRET);
   console.log('Verified token claims:', verify);
+  assert.equal(verify?.role, 'owner', 'JWT must include the provisioned company role');
   const push = await call('/sync/push', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenA },
