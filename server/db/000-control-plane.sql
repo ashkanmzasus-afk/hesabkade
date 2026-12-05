@@ -1,6 +1,4 @@
 -- Control plane: only company registry and credentials. Business data lives in one separate DB per company.
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
 CREATE TABLE IF NOT EXISTS companies (
   id uuid PRIMARY KEY,
   name text NOT NULL,
