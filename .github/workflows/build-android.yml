@@ -41,7 +41,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - name: Run repository regression suite
+        run: node tests/run-all.js
       - name: Install server dependencies
         working-directory: server
         run: npm install --no-audit --no-fund
@@ -130,6 +132,8 @@ jobs:
       - name: Generate web assets and check JavaScript syntax
         working-directory: android
         run: npm run www && node --check www/js/app.js && node --check pwa-source/hk-sync.js
+      - name: Check hosted PWA JavaScript syntax
+        run: node scripts/check-pwa.js && node --check /tmp/hesabkade-pwa-main.js && node --check pwa/hk-sync.js
       - name: Generate Android project
         working-directory: android
         run: npm run android:add
@@ -150,8 +154,8 @@ jobs:
           if-no-files-found: error
       - name: Package PWA for web hosting
         run: |
-          cd android/pwa-source
-          zip -qr ../../hesabkade-pwa-web.zip .
+          cd pwa
+          zip -qr ../hesabkade-pwa-web.zip .
       - name: Upload PWA package
         uses: actions/upload-artifact@v4
         with:
