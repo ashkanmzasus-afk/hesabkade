@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - master
+      - fix/connection-view-and-original-logo
 
 permissions:
   contents: read
@@ -16,6 +17,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify connection screen and scripts
+        run: node tests/connection-screen-test.js
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
