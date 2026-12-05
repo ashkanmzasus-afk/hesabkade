@@ -12,6 +12,23 @@ permissions:
 jobs:
   verify-server:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: control
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d control"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/control
+      JWT_SECRET: test-only-secret-that-is-long-enough-for-integration
+      CORS_ORIGINS: http://127.0.0.1:3000
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,6 +45,41 @@ jobs:
       - name: Compile server
         working-directory: server
         run: npm run build
+      - name: Prepare isolated company databases
+        working-directory: server
+        run: |
+          echo "TENANT_DB_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          PGPASSWORD=postgres psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_a"
+          PGPASSWORD=postgres psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_b"
+      - name: Provision two isolated companies using the admin-only CLI
+        working-directory: server
+        env:
+          COMPANY_NAME: Test Company A
+          COMPANY_USERNAME: tenant_a
+          COMPANY_PASSWORD: TestPass123!
+          TENANT_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/tenant_a
+        run: node scripts-provision-company.js
+      - name: Provision second company
+        working-directory: server
+        env:
+          COMPANY_NAME: Test Company B
+          COMPANY_USERNAME: tenant_b
+          COMPANY_PASSWORD: TestPass123!
+          TENANT_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/tenant_b
+        run: node scripts-provision-company.js
+      - name: Start API and test real PostgreSQL tenant isolation
+        working-directory: server
+        run: |
+          node dist/nest/app.js > /tmp/hesabkade-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/api/v1/sync/pull?since=0" || true)
+            if [ "$CODE" = "401" ]; then break; fi
+            sleep 1
+          done
+          if [ "$CODE" != "401" ]; then cat /tmp/hesabkade-api.log; exit 1; fi
+          TEST_API_URL=http://127.0.0.1:3000/api/v1 node test/tenant-integration.js
       - name: Prepare cPanel server package
         run: |
           mkdir -p release/server
