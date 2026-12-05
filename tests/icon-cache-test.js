@@ -37,7 +37,7 @@ function findFiles(dir, wanted, found = []) {
   if (!fs.existsSync(source)) throw new Error('Uploaded PNG source is missing');
 
   const generator = read('android/scripts/generate-icons.js');
-  if (!generator.includes('hesabkade-logo-transparent.png') || !generator.includes('icon-foreground.png')) {
+  if (!generator.includes('hesabkade-logo-transparent.png') || !generator.includes('icon-foreground.png') || !generator.includes('icon-background.png')) {
     throw new Error('Generator is not using the approved PNG source for Android icons');
   }
 
@@ -57,6 +57,7 @@ function findFiles(dir, wanted, found = []) {
 
   await inspectPng('android/assets/icon-only.png', 1024);
   await inspectPng('android/assets/icon-foreground.png', 1024);
+  await inspectPng('android/assets/icon-background.png', 1024);
   for (const [name, size] of [['icon-192.png', 192], ['icon-512.png', 512], ['maskable-512.png', 512], ['apple-touch-icon.png', 180]]) {
     const a = await inspectPng('pwa/icons/' + name, size);
     const b = await inspectPng('android/pwa-source/icons/' + name, size);
