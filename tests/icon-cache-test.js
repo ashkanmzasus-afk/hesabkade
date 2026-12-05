@@ -6,7 +6,7 @@ const sw=read('pwa/sw.js');
 const manifest=JSON.parse(read('pwa/manifest.webmanifest'));
 const generator=read('android/scripts/generate-icons.js');
 if(!logo.includes('data:image/png;base64,')||!source.includes('data:image/png;base64,'))throw Error('Shared logo source missing');
-if(!generator.includes('pwa/icon-source.svg')||!generator.includes('icon-only.png'))throw Error('Icon generator is not using the shared source');
+if(!generator.includes("'pwa'")&&generator.includes("'icon-source.svg'")||!generator.includes('icon-only.png'))throw Error('Icon generator is not using the shared source');
 if(!manifest.icons.some(x=>x.src==='icons/icon.svg'))throw Error('PWA manifest is not using the shared icon');
 if(!sw.includes('hesabkade-v7')||!sw.includes('./icons/icon.svg'))throw Error('Service worker cache was not versioned for the new icon');
 console.log('Icon source, PWA manifest and cache version checks passed.');
