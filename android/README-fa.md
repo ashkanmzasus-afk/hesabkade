@@ -40,12 +40,9 @@ npm run apk:debug            # خروجی: android/app/build/outputs/apk/debug/a
 - رمزگذاری دیتابیس روی دستگاه فعال نیست (`androidIsEncryption:false`).
 
 
-## اتصال Google Drive در APK (ورود بومی اندروید)
 
-- روش Google Drive نسخه مرورگر حفظ شده است؛ در APK نیز همان موتور `hk-gdrive.js` اجرا می‌شود.
-- ورود اندروید با افزونه `@capgo/capacitor-social-login` و Android Credential Manager انجام می‌شود؛ صفحه ورود داخل WebView باز نمی‌شود.
-- وابستگی افزونه با Capacitor 6 هم‌نسخه است. پس از نصب وابستگی‌ها، `npm run android:sync` فایل `MainActivity.java` را به‌صورت idempotent برای تحویل نتیجه مجوزهای Drive تنظیم می‌کند. نسخه ۶ افزونه با Capacitor 6 سازگار است، اما طبق جدول سازگاری منتشرشده فعلاً نگهداری فعال نمی‌شود؛ ارتقای Capacitor برای استفاده از شاخه نگهداری‌شده افزونه، تغییر جداگانه و خارج از این اصلاح محدود است.
-- برای اولین بار: `npm install`، سپس `npm run android:add` و بعد `npm run android:sync`.
-- در Google Cloud Console باید Google Drive API فعال باشد و دو OAuth Client در یک پروژه ساخته شود: (۱) Web application که Client ID آن در تنظیمات Google Drive حساب‌کده وارد می‌شود؛ (۲) Android با package name برابر `ir.webaidev.hesabkade` و SHA-1 کلید امضای همان APK. برای گرفتن SHA-1 نسخه Debug دستور `cd android && ./gradlew signingReport` را اجرا کنید.
-- همه دستگاه‌ها باید با همان Web Client ID و همان حساب Google وارد شوند. رمز جیمیل در برنامه دریافت یا ذخیره نمی‌شود.
-- پس از تغییر افزونه یا کد بومی، APK باید دوباره ساخته شود. این اتصال در این محیط روی دستگاه واقعی آزمایش نشده و پس از تنظیم OAuth باید با گوشی آزمایش شود.
+## روش‌های اتصال
+- شبکه داخلی (LAN): اتصال دستگاه‌ها از طریق مودم/شبکه داخلی؛ ساختار LAN در این اصلاح تغییر نکرده است.
+- هاست حساب‌کده: ورود با نام کاربری و رمز اختصاصی صادرشده توسط مدیر کل از طریق API امن.
+- درخواست اتصال: فرم برنامه ایمیل آماده‌ای به `heesabkade@gmail.com` می‌سازد و برای ارسال در برنامه ایمیل دستگاه باز می‌کند.
+- Google Drive و ورود Google در نسخه برنامه استفاده نمی‌شود.

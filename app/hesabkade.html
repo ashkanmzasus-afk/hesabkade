@@ -81,215 +81,7 @@ function create(opt){
 var API={create:create,extract:extract,djb:djb};
 if(typeof module!=='undefined')module.exports=API;else root.HKSync=API;
 })(typeof window!=='undefined'?window:globalThis);</script>
-<script>/* همگام‌سازی حساب‌کده با Google Drive (پوشه پنهان برنامه: appDataFolder)
-   - فقط به فضای اختصاصی همین برنامه در Drive دسترسی می‌گیرد (scope: drive.appdata) و به فایل‌های دیگر دسترسی ندارد.
-   - از همان ادغام سه‌طرفه برنامه (syncMerge3) استفاده می‌کند؛ بدون Last-Write-Wins. تعارض واقعی ثبت می‌شود و چیزی بازنویسی نمی‌شود.
-   - همه دستگاه‌ها باید با «یک جی‌میل» و «یک Client ID یکسان» وارد شوند، چون پوشه پنهان Drive به ازای هر Client ID جداست. */
-(function(root){
-'use strict';
-var FILE='hesabkade-sync.json',FMT='hesabkade-drive-v1';
-var SCOPE_DRIVE='https://www.googleapis.com/auth/drive.appdata',SCOPE='https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
-var API='https://www.googleapis.com/drive/v3',UP='https://www.googleapis.com/upload/drive/v3';
-var KEY='hesabkade_gdrive_v1',TKEY='hesabkade_gdrive_token_v1';
-var CID_RE=/^[0-9]+-[a-z0-9_]+\.apps\.googleusercontent\.com$/i;
 
-function err(msg,code,status){var e=new Error(msg);if(code)e.code=code;if(status)e.status=status;return e}
-function clone(v){return v===undefined?undefined:JSON.parse(JSON.stringify(v))}
-function equal(a,b){return JSON.stringify(a)===JSON.stringify(b)}
-
-function create(opt){
- opt=opt||{};
- var storage=opt.storage||{getItem:function(){return null},setItem:function(){},removeItem:function(){}};
- var fetchF=opt.fetch||function(){return root.fetch.apply(root,arguments)};
- var now=opt.now||function(){return Date.now()};
- var uuid=opt.uuid||function(){return now().toString(36)+Math.random().toString(36).slice(2,10)};
- var merge3=opt.merge3;if(typeof merge3!=='function')throw new Error('merge3 لازم است');
- var online=opt.isOnline||function(){return true};
- var busy=false,S,T=null;
-
- function load(k){try{return JSON.parse(storage.getItem(k)||'null')}catch(e){return null}}
- S=Object.assign({clientId:'',connected:false,email:'',fileId:'',fileVersion:'',revision:0,lastSnapshot:null,autoSync:true,lastSync:null,lastError:null,needsReconnect:false,conflict:null},load(KEY)||{});
- T=load(TKEY);if(T&&!(T.access_token&&T.expires_at))T=null;
- function persist(){try{storage.setItem(KEY,JSON.stringify(S))}catch(e){}}
- function persistToken(){try{if(T)storage.setItem(TKEY,JSON.stringify(T));else if(storage.removeItem)storage.removeItem(TKEY);else storage.setItem(TKEY,'null')}catch(e){}}
- function clientId(){return (S.clientId||opt.defaultClientId||'').trim()}
- function tokenValid(){return !!(T&&T.expires_at-60000>now())}
-
- /* ---------- ورود با Google (Google Identity Services) ---------- */
- function loadGis(){return new Promise(function(res,rej){
-  if(root.google&&root.google.accounts&&root.google.accounts.oauth2)return res();
-  var d=root.document;if(!d)return rej(err('محیط مرورگر در دسترس نیست','env'));
-  var s=d.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
-  s.onload=function(){res()};s.onerror=function(){rej(err('بارگذاری سرویس ورود گوگل ممکن نشد. اینترنت یا فیلترشکن را بررسی کنید.','gis'))};
-  d.head.appendChild(s)})}
- function gisToken(interactive,prompt){return loadGis().then(function(){return new Promise(function(res,rej){
-  var o2=root.google.accounts.oauth2,timer=null;
-  var client=o2.initTokenClient({client_id:clientId(),scope:SCOPE,
-   callback:function(r){clearTimeout(timer);if(r&&r.error)return rej(err('ورود به Google انجام نشد: '+(r.error_description||r.error),interactive?'denied':'reconnect'));
-    if(o2.hasGrantedAllScopes&&!o2.hasGrantedAllScopes(r,SCOPE_DRIVE))return rej(err('دسترسی به فضای برنامه در Drive تأیید نشد. هنگام ورود، تیک دسترسی به Google Drive را فعال بگذارید.','scope'));
-    res(r)},
-   error_callback:function(e){clearTimeout(timer);rej(err(interactive?'پنجره ورود گوگل بسته شد یا باز نشد. مسدودسازی پنجره‌های بازشو را بررسی کنید.':'نشست گوگل منقضی شده است.',interactive?'denied':'reconnect'))}});
-  if(!interactive)timer=setTimeout(function(){rej(err('نشست گوگل منقضی شده است.','reconnect'))},20000);
-  client.requestAccessToken({prompt:prompt===undefined?'':prompt})})})}
- var tokenProvider=opt.getToken||gisToken;
-
- async function userEmail(tok){
-  try{var r=await fetchF('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+tok},cache:'no-store'});
-   if(!r.ok)return '';var j=await r.json();return String(j.email||'')}catch(e){return ''}}
-
- async function ensureToken(interactive,prompt){
-  if(tokenValid())return T.access_token;
-  if(!clientId())throw err('ابتدا شناسه Client ID گوگل را وارد کنید.','noclient');
-  if(!interactive&&(S.needsReconnect||!S.connected))throw err('برای ادامه همگام‌سازی، دوباره به Google متصل شوید.','reconnect');
-  var r;
-  try{r=await tokenProvider(!!interactive,prompt)}
-  catch(e){if(!interactive||e.code==='reconnect'){S.needsReconnect=true;persist();if(!e.code||e.code!=='reconnect')e.code='reconnect'}throw e}
-  var tok=r.access_token,email=await userEmail(tok);
-  if(S.email&&email&&S.email.toLowerCase()!==email.toLowerCase()){
-   S.needsReconnect=true;persist();
-   throw err('با جی‌میل دیگری وارد شدید ('+email+'). این دستگاه با '+S.email+' متصل شده است. برای تغییر حساب، ابتدا «قطع اتصال» را بزنید.','account')}
-  T={access_token:tok,expires_at:now()+(Number(r.expires_in)||3600)*1000};persistToken();
-  S.connected=true;S.needsReconnect=false;if(email)S.email=email;persist();
-  return tok}
-
- /* ---------- فراخوانی Drive ---------- */
- function faHttp(status,j){
-  var reason=j&&j.error&&((j.error.errors&&j.error.errors[0]&&j.error.errors[0].reason)||j.error.status)||'';
-  if(status===401)return 'نشست گوگل منقضی شده است؛ دوباره متصل شوید.';
-  if(reason==='accessNotConfigured'||/has not been used|is disabled/i.test((j&&j.error&&j.error.message)||''))return 'Google Drive API در پروژه گوگل شما فعال نیست. در Google Cloud Console آن را Enable کنید.';
-  if(status===403&&/rateLimit|quota/i.test(reason))return 'سقف درخواست گوگل پر شده است؛ چند دقیقه بعد دوباره تلاش می‌شود.';
-  if(status===403)return 'دسترسی به Drive رد شد. دوباره وارد شوید و دسترسی Drive را تأیید کنید.';
-  if(status===404)return 'فایل در Drive پیدا نشد.';
-  if(status===429||status>=500)return 'سرویس Google موقتاً در دسترس نیست؛ بعداً دوباره تلاش می‌شود.';
-  return 'خطای Drive ('+status+')'}
- async function drive(method,url,body,headers){
-  for(var tries=0;tries<2;tries++){
-   var tok=await ensureToken(false);
-   var h=Object.assign({Authorization:'Bearer '+tok},headers||{});
-   var r;try{r=await fetchF(url,{method:method,headers:h,body:body,cache:'no-store'})}catch(e){throw err('ارتباط با Google برقرار نشد. اینترنت را بررسی کنید.','network')}
-   if(r.status===401&&tries===0){T=null;persistToken();continue}
-   if(!r.ok){var j=await r.json().catch(function(){return {}});throw err(faHttp(r.status,j),'http',r.status)}
-   return r}
-  throw err(faHttp(401),'reconnect',401)}
- async function findFile(){
-  var q=encodeURIComponent("name='"+FILE+"' and trashed=false");
-  var r=await drive('GET',API+'/files?spaces=appDataFolder&q='+q+'&orderBy=createdTime&pageSize=10&fields='+encodeURIComponent('files(id,version,modifiedTime)'));
-  var j=await r.json(),f=(j.files||[])[0];return f?{id:f.id,version:String(f.version),modifiedTime:f.modifiedTime}:null}
- async function getMeta(id){
-  var r=await drive('GET',API+'/files/'+encodeURIComponent(id)+'?fields='+encodeURIComponent('id,version,trashed'));
-  var j=await r.json();if(j.trashed)throw err('فایل همگام‌سازی در Drive به سطل زباله رفته است.','missing');return {id:j.id,version:String(j.version)}}
- async function download(id){
-  var r=await drive('GET',API+'/files/'+encodeURIComponent(id)+'?alt=media');
-  var j;try{j=await r.json()}catch(e){throw err('فایل همگام‌سازی در Drive خراب است؛ چیزی بازنویسی نشد.','format')}
-  if(!j||j.format!==FMT||!j.data||typeof j.data!=='object'||Array.isArray(j.data))throw err('ساختار فایل Drive شناخته‌شده نیست؛ چیزی بازنویسی نشد.','format');
-  return j}
- function mkDoc(revision,data){return {format:FMT,app:'hesabkade',revision:revision,write_id:uuid(),device_id:opt.deviceId?opt.deviceId():'',updated_at:new Date(now()).toISOString(),data:data}}
- async function createFile(doc){
-  var b='hk'+uuid().replace(/[^a-z0-9]/gi,''),meta=JSON.stringify({name:FILE,parents:['appDataFolder'],mimeType:'application/json'});
-  var body='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+'\r\n--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(doc)+'\r\n--'+b+'--';
-  var r=await drive('POST',UP+'/files?uploadType=multipart&fields='+encodeURIComponent('id,version'),body,{'Content-Type':'multipart/related; boundary='+b});
-  var j=await r.json();return {id:j.id,version:String(j.version)}}
- /* نوشتن با دو کنترل: نسخه فایل پیش از نوشتن، و خواندن مجدد بعد از نوشتن (write_id). Drive شرط If-Match ندارد. */
- async function writeFile(meta,data,revision){
-  var cur=await getMeta(meta.id);
-  if(cur.version!==meta.version)return {race:true};
-  var doc=mkDoc(revision,data);
-  var r=await drive('PATCH',UP+'/files/'+encodeURIComponent(meta.id)+'?uploadType=media&fields='+encodeURIComponent('id,version'),JSON.stringify(doc),{'Content-Type':'application/json; charset=UTF-8'});
-  var j=await r.json(),back=await download(meta.id);
-  if(back.write_id!==doc.write_id)return {race:true};
-  return {version:String(j.version),revision:revision}}
-
- /* ---------- منطق همگام‌سازی ---------- */
- function setBase(data,version,revision,fileId){S.lastSnapshot=JSON.stringify(data);S.fileVersion=String(version);S.revision=revision;if(fileId)S.fileId=fileId;S.conflict=null;persist()}
- function rebase(startLocal,target){
-  var cur=opt.getDb();
-  if(equal(cur,startLocal))return {data:clone(target),conflicts:[]};
-  var m=merge3(startLocal,clone(cur),target);return {data:m.data,conflicts:m.conflicts}}
- function noteConflict(base,local,remote,paths,version){
-  var sig=String(version)+'|'+paths.join('|');
-  if(!S.conflict||S.conflict.sig!==sig){S.conflict={sig:sig,at:new Date(now()).toISOString(),paths:paths.slice(0,30),total:paths.length};persist();
-   if(opt.onConflict)opt.onConflict(base,local,remote,paths)}}
- async function cycle(){
-  for(var attempt=0;attempt<4;attempt++){
-   var startLocal=clone(opt.getDb()),base=JSON.parse(S.lastSnapshot),meta=await findFile();
-   if(!meta)throw err('فایل همگام‌سازی در Drive پیدا نشد (ممکن است حذف شده یا با جی‌میل دیگری وارد شده باشید). برای ساخت دوباره، از بخش اتصال، «ثبت اطلاعات این دستگاه روی Drive» را بزنید.','missing');
-   S.fileId=meta.id;
-   var changed=!equal(startLocal,base);
-   if(meta.version===S.fileVersion){
-    if(!changed){return {state:'uptodate'}}
-    var w=await writeFile(meta,startLocal,S.revision+1);if(w.race)continue;
-    setBase(startLocal,w.version,w.revision,meta.id);return {state:'pushed'}}
-   var remote=await download(meta.id),target,needWrite=false;
-   if(!changed)target=remote.data;
-   else{
-    var m=merge3(base,startLocal,remote.data);
-    if(m.conflicts.length){noteConflict(base,startLocal,remote.data,m.conflicts,meta.version);return {state:'conflict',paths:m.conflicts}}
-    target=m.data;needWrite=!equal(target,remote.data)}
-   var version=meta.version,revision=Number(remote.revision)||0;
-   if(needWrite){var w2=await writeFile(meta,target,revision+1);if(w2.race)continue;version=w2.version;revision=w2.revision}
-   var rb=rebase(startLocal,target);
-   if(!equal(rb.data,opt.getDb())&&opt.setDb)opt.setDb(rb.data);
-   setBase(target,version,revision,meta.id);
-   if(rb.conflicts.length)noteConflict(startLocal,opt.getDb(),target,rb.conflicts,version);
-   if(opt.onApplied)opt.onApplied();
-   return {state:needWrite?'merged':'pulled',conflicts:rb.conflicts}}
-  throw err('فایل Drive هم‌زمان توسط دستگاه دیگری تغییر می‌کند؛ کمی بعد دوباره تلاش می‌شود.','race')}
-
- async function guarded(interactive,prompt,fn){
-  if(busy)return {state:'busy'};
-  busy=true;S.lastError=null;
-  try{await ensureToken(!!interactive,prompt);var r=await fn();S.lastSync=now();persist();return r}
-  catch(e){S.lastError=e.message;if(e.code==='reconnect')S.needsReconnect=true;persist();throw e}
-  finally{busy=false}}
-
- /* ---------- واسط عمومی ---------- */
- function status(){return {clientId:clientId(),hasClientId:!!clientId(),clientIdValid:CID_RE.test(clientId()),connected:!!S.connected,email:S.email,tokenValid:tokenValid(),needsReconnect:!!S.needsReconnect&&!tokenValid(),
-  active:!!(S.connected&&S.lastSnapshot!==null),needsInitial:!!(S.connected&&S.lastSnapshot===null),revision:S.revision,lastSync:S.lastSync,lastError:S.lastError,autoSync:S.autoSync!==false,conflict:S.conflict,busy:busy}}
- function setClientId(id){id=String(id||'').trim();if(id&&!CID_RE.test(id))throw err('شناسه Client ID معتبر نیست. نمونه درست: 1234-abcd.apps.googleusercontent.com','clientid');
-  if(id!==S.clientId){var wasConnected=S.connected;S.clientId=id;if(wasConnected){hardReset()}else persist()}return status()}
- function hardReset(){S.connected=false;S.email='';S.fileId='';S.fileVersion='';S.revision=0;S.lastSnapshot=null;S.lastError=null;S.needsReconnect=false;S.conflict=null;T=null;persistToken();persist()}
- function setAuto(v){S.autoSync=!!v;persist()}
- async function connect(o){o=o||{};if(busy)return status();busy=true;S.lastError=null;
-  try{T=null;await ensureToken(true,o.selectAccount===false?'':'select_account');return status()}
-  catch(e){S.lastError=e.message;persist();throw e}finally{busy=false}}
- /* بررسی وضعیت فایل روی Drive بدون تغییر دادن چیزی */
- async function inspect(){
-  return guarded(true,'',async function(){var meta=await findFile();if(!meta)return {state:'inspected',exists:false};
-   var d=await download(meta.id);return {state:'inspected',exists:true,revision:Number(d.revision)||0,updatedAt:d.updated_at||meta.modifiedTime,deviceId:d.device_id||''}})}
- /* ثبت اطلاعات این دستگاه روی Drive. اگر فایل هست، فقط با replace:true جایگزین می‌شود. */
- async function upload(o){o=o||{};
-  return guarded(true,'',async function(){
-   var local=clone(opt.getDb()),meta=await findFile();
-   if(!meta){var c=await createFile(mkDoc(1,local));setBase(local,c.version,1,c.id);return {state:'created'}}
-   if(!o.replace)throw err('در Drive از قبل اطلاعات هست. برای جلوگیری از حذف داده، ابتدا «دریافت از Drive» را انجام دهید یا جایگزینی را صریحاً تأیید کنید.','exists');
-   var cur=await download(meta.id),w=await writeFile(meta,local,(Number(cur.revision)||0)+1);
-   if(w.race)throw err('هم‌زمان دستگاه دیگری فایل را تغییر داد؛ دوباره تلاش کنید.','race');
-   setBase(local,w.version,w.revision,meta.id);return {state:'replaced'}})}
- /* نسخه خام فایل Drive برای پشتیبان‌گیری پیش از جایگزینی */
- async function fetchRemote(){return guarded(true,'',async function(){var meta=await findFile();if(!meta)return {state:'fetched',exists:false};return {state:'fetched',exists:true,doc:await download(meta.id)}})}
- /* دریافت: اطلاعات این دستگاه با اطلاعات Drive جایگزین می‌شود (پشتیبان‌گیری را برنامه پیش از فراخوانی انجام می‌دهد) */
- async function restore(){
-  return guarded(true,'',async function(){
-   var meta=await findFile();if(!meta)throw err('فایلی در Drive وجود ندارد.','missing');
-   var d=await download(meta.id);
-   if(opt.replaceLocal)opt.replaceLocal(clone(d.data));
-   setBase(d.data,meta.version,Number(d.revision)||0,meta.id);
-   if(opt.onApplied)opt.onApplied();
-   return {state:'restored',revision:Number(d.revision)||0}})}
- async function sync(o){
-  o=o||{};
-  if(S.lastSnapshot===null)throw err('اتصال اولیه انجام نشده است.','noinit');
-  if(!online())return {state:'offline'};
-  return guarded(!!o.interactive,'',cycle)}
- function disconnect(){var tok=T&&T.access_token;
-  try{if(tok&&root.google&&root.google.accounts&&root.google.accounts.oauth2&&root.google.accounts.oauth2.revoke)root.google.accounts.oauth2.revoke(tok,function(){})}catch(e){}
-  hardReset();return status()}
- function resolveConflictCleared(){S.conflict=null;persist()}
- return {status:status,preload:function(){return loadGis().catch(function(){})},setClientId:setClientId,setAuto:setAuto,connect:connect,inspect:inspect,upload:upload,fetchRemote:fetchRemote,restore:restore,sync:sync,disconnect:disconnect,clearConflict:resolveConflictCleared,_state:function(){return S},_token:function(){return T}}
-}
-var EXPORTS={create:create,FILE:FILE,FORMAT:FMT,SCOPE:SCOPE,CLIENT_ID_RE:CID_RE};
-if(typeof module!=='undefined')module.exports=EXPORTS;else root.HKDrive=EXPORTS;
-})(typeof window!=='undefined'?window:globalThis);</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2457d6">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -470,7 +262,7 @@ function bal(pt){ // positive = party owes us (customer) / we owe (supplier)
 function modal(h){var d=$('#dlg');d.innerHTML=h;if(!d.open)d.showModal()}
 function closeM(){$('#dlg').close()}
 var tabs=[['dash','داشبورد'],['journal','اسناد حسابداری'],['trial','تراز آزمایشی'],['rep','گزارش‌ها'],['accounts','کدینگ حساب‌ها'],['inv','فاکتورها'],['prod','کالاها'],['xfer','انبارها و انتقال'],['par','طرف‌حساب‌ها'],['ord','سفارش خرید'],['chin','چک دریافتی'],['chout','چک پرداختی'],['kar','کاردکس'],['sync','اتصال و همگام‌سازی'],['set','تنظیمات']];
-function go(t){tab=t;render()}
+function go(t){tab=t;render();window.scrollTo(0,0);document.documentElement.scrollLeft=0;document.body.scrollLeft=0}
 var BRAND={name:'WEB & AI DEV',ad:'طراحی سایت، اپلیکیشن و ...',rights:'تمامی حقوق این برنامه متعلق به توسعه وب و هوش مصنوعی آقای اشکان مهدیزاده می‌باشد.',phone:'09050607021',logo:'data:image/jpeg;base64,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'};
 function brand(){
  var b=document.getElementById('brand');
@@ -480,7 +272,7 @@ function brand(){
 setInterval(brand,2000);
 function render(){
  brand();applyInv();
- var hd=$('#hd');hd.innerHTML='<div style="display:flex;align-items:center;justify-content:center;gap:10px;direction:rtl"><img src="icons/header-logo.png" alt="لوگوی حساب‌کده" style="width:42px;height:42px;object-fit:contain;flex:0 0 auto"><span></span></div>';hd.querySelector('span').textContent=db.name;
+ var hd=$('#hd');hd.innerHTML='<div style="display:flex;align-items:center;justify-content:center;gap:10px;direction:rtl"><img src="logo-hesabkade-transparent.svg" alt="لوگوی حساب‌کده" style="width:42px;height:42px;object-fit:contain;flex:0 0 auto"><span></span></div>';hd.querySelector('span').textContent=db.name;
  $('#nav').innerHTML=tabs.map(function(t){return '<button class="'+(t[0]==tab?'on':'')+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join('');
  $('#app').innerHTML='<div id="alm">'+alarms()+'</div>'+({dash:vDash,journal:vJournal,trial:vTrial,rep:vRep,accounts:vAccounts,inv:vInv,prod:vProd,xfer:vXfer,par:vPar,ord:vOrd,chin:function(){return vChq('in')},chout:function(){return vChq('out')},kar:vKar,sync:vSync,set:vSet})[tab]();
  if(tab=='set')updateInvoicePreview();
@@ -571,12 +363,21 @@ function vKar(){
  var op=db.products.filter(function(p){return (p.oq||0)&&(!kp||p.id==kp)}).map(function(p){return '<tr><td>-</td><td>اولیه</td><td>'+p.name+'</td><td class="in">'+f(p.oq)+'</td><td></td><td>'+f(p.oc)+'</td><td>'+f(p.oq)+'</td></tr>'}).join('');
  return '<div class="row"><select onchange="kp=this.value;render()"><option value="">همه کالاها</option>'+db.products.map(function(p){return '<option value="'+p.id+'"'+(p.id==kp?' selected':'')+'>'+p.name+'</option>'}).join('')+'</select></div><div class="card sc"><table><tr><th>تاریخ</th><th>فاکتور</th><th>کالا</th><th>ورود</th><th>خروج</th><th>قیمت</th><th>مانده</th></tr>'+op+m.map(function(x){var p=P(x.pid);return '<tr><td>'+jd(x.date)+'</td><td>'+x.no+'</td><td>'+(p?p.name:'')+'</td><td class="in">'+(x.type=='buy'?f(x.qty):'')+'</td><td class="out">'+(x.type=='sell'?f(x.qty):'')+'</td><td>'+f(x.price)+'</td><td>'+f(x.bal)+'</td></tr>'}).join('')+'</table></div>';
 }
-function vSync(){return vGdrive()+vHks()+vSyncOld()}
+function vSync(){return vSyncOld()+vHks()+vRequest()}
 function vSyncOld(){
  var host=syncCfg.host||(location.protocol==='http:'||location.protocol==='https:'?location.origin:'');
- return '<div class="card"><b>اتصال ابری و آفلاین حساب‌کده</b><p class="mu">برنامه روی هر دستگاه مستقل کار می‌کند و اطلاعات ابتدا روی همان دستگاه ذخیره می‌شود. هنگام دسترسی به سرور، تغییرات به‌صورت خودکار ارسال می‌شوند. در قطع اینترنت، داده‌ها محلی می‌مانند.</p><label>نوع اتصال</label><select id="syncMode" onchange="syncSetMode(this.value)"><option value="lan" '+(syncCfg.mode!=='cloud'?'selected':'')+'>سرور محلی (Wi-Fi بدون اینترنت)</option><option value="cloud" '+(syncCfg.mode==='cloud'?'selected':'')+'>سرور ابری (از طریق اینترنت)</option></select><label>نشانی سرور</label><input id="syncHost" dir="ltr" placeholder="'+(syncCfg.mode==='cloud'?'https://cloud.example.com':'http://192.168.1.10:8765')+'" value="'+esc(host)+'"><label>کد اتصال / توکن</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn" onclick="syncTest()">بررسی اتصال</button><button class="btn g" onclick="syncRun()">اتصال اولیه / همگام‌سازی</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت اطلاعات سرور</button><button class="btn" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">همگام‌سازی خودکار: '+(syncCfg.autoSync===false?'خاموش':'روشن')+' — تغییرات محلی پس از اتصال دوباره ارسال می‌شوند. تغییرات مستقل به‌صورت هوشمند ادغام می‌شوند؛ تعارض‌های مالی یا تغییر هم‌زمان یک فیلد ثبت می‌شوند و بدون حذف داده متوقف می‌مانند.</p></div>'+
- '<div class="card"><b>انتخاب فضای ابری یا سرور شخصی</b><ul><li>سرور ابری اجاره‌ای: یک دامنه با HTTPS و سرویس حساب‌کده روی آن نصب می‌شود.</li><li>سرور اختصاصی: همین سرویس روی سرور یا هاست سازگار خودتان نصب می‌شود.</li><li>سرور محلی: روی کامپیوتر ویندوزی در شبکه Wi-Fi اجرا می‌شود و اینترنت نمی‌خواهد.</li></ul><p class="mu">در هر سه حالت باید سرویس API حساب‌کده روی سرور نصب باشد؛ وارد کردن آدرس یک هاست خالی به‌تنهایی کافی نیست. برای سرور اینترنتی فقط از HTTPS استفاده کنید.</p></div>'+
- '<div class="card"><b>رفتار آفلاین و ایمنی اطلاعات</b><p>ثبت‌ها در دستگاه ذخیره می‌شوند. با برگشت اینترنت، دستگاه تغییرات محلی را در صورت ثابت بودن نسخه سرور خودکار ارسال می‌کند. اگر هم دستگاه و هم سرور جداگانه تغییر کرده باشند، ارسال خودکار متوقف می‌شود تا اطلاعات حذف یا جایگزین نشوند. ادغام هوشمند رکوردبه‌رکورد و مدیریت تعارض چندکاربره هنوز در مرحله بعدی است.</p></div>';
+ return '<div class="card"><b>۱. اتصال شبکه داخلی (LAN)</b><p class="mu">برای همگام‌سازی دستگاه‌ها در یک شبکه Wi‑Fi یا شبکه داخلی، بدون نیاز به اینترنت. نشانی و کد اتصال را فقط از مدیر شبکه خود دریافت کنید.</p><label>نشانی سرور محلی</label><input id="syncHost" dir="ltr" placeholder="http://192.168.1.10:8765" value="'+esc(host)+'"><label>کد اتصال محلی</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn" onclick="syncTest()">بررسی اتصال LAN</button><button class="btn g" onclick="syncRun()">اتصال / همگام‌سازی LAN</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت اطلاعات شبکه</button><button class="btn" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">اطلاعات ابتدا روی دستگاه ذخیره می‌شود. در قطع شبکه، کار محلی ادامه دارد و پس از اتصال دوباره همگام‌سازی انجام می‌شود.</p></div>';
+}
+function sendConnectionRequest(){
+ var company=$('#reqCompany').value.trim(),person=$('#reqPerson').value.trim(),phone=$('#reqPhone').value.trim(),email=$('#reqEmail').value.trim(),notes=$('#reqNotes').value.trim();
+ if(!company||!person||!phone||!email){alert('لطفاً نام شرکت، نام درخواست‌کننده، شماره تماس و ایمیل را تکمیل کنید.');return}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){alert('نشانی ایمیل معتبر نیست.');return}
+ var subject='درخواست اتصال شرکت به حساب‌کده';
+ var body='درخواست اتصال به هاست حساب‌کده\n\nنام شرکت: '+company+'\nنام و نام خانوادگی درخواست‌کننده: '+person+'\nشماره تماس: '+phone+'\nایمیل: '+email+'\nتوضیحات و تعداد دستگاه‌ها: '+(notes||'—')+'\n\nلطفاً پس از بررسی، در صورت تأیید، حساب کاربری و پایگاه اختصاصی شرکت را ایجاد و اطلاعات ورود را اعلام فرمایید.';
+ window.location.href='mailto:heesabkade@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+}
+function vRequest(){
+ return '<div class="card"><b>۳. درخواست اتصال شرکت</b><p class="mu">اگر هنوز حساب کاربری هاست ندارید، فرم را تکمیل کنید. متن درخواست برای ارسال به ایمیل رسمی حساب‌کده آماده می‌شود؛ پس از بازشدن برنامه ایمیل، دکمه ارسال را بزنید. ایجاد حساب و پایگاه اختصاصی فقط پس از بررسی و تأیید مدیر کل انجام می‌شود.</p><label>نام شرکت</label><input id="reqCompany" maxlength="160" required><label>نام و نام خانوادگی درخواست‌کننده</label><input id="reqPerson" maxlength="160" required><label>شماره تماس</label><input id="reqPhone" type="tel" maxlength="40" required><label>ایمیل</label><input id="reqEmail" type="email" maxlength="160" dir="ltr" required><label>توضیحات (تعداد دستگاه‌ها و توضیحات تکمیلی)</label><textarea id="reqNotes" rows="4" maxlength="2000"></textarea><div class="row"><button class="btn" onclick="sendConnectionRequest()">آماده‌سازی و ارسال درخواست</button></div><p class="mu" dir="ltr">heesabkade@gmail.com</p></div>';
 }
 function vSet(){
  return '<div class="card"><b>هشدار چک‌ها</b><label>چک‌های دریافتی (قرمز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ai')+'" oninput="setAl(\'ai\',this.value)"><label>چک‌های پرداختی (سبز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ao')+'" oninput="setAl(\'ao\',this.value)"></div>'+
@@ -977,110 +778,23 @@ function vRep(){
 }
 
 /* ===== سرور مرکزی حساب‌کده: ورود با حساب کاربری و همگام‌سازی (hk-sync.js) ===== */
+var HK_API_URL='https://api.heesabkade.ir';
 var hks=window.HKSync?HKSync.create({getDb:function(){return db},storage:localStorage,onApplied:function(){save();if(tab=='sync')render()}}):null,hksMsg='',hksBusy=false;
 function vHks(){
- if(!hks)return '';var s=hks.status(),h='<div class="card"><b>سرور مرکزی حساب‌کده (ورود با حساب کاربری)</b>';
- if(!s.loggedIn){h+='<p class="mu">برای کار چنددستگاهه وارد شوید. رمز عبور روی دستگاه ذخیره نمی‌شود. فقط نشانی https معتبر است.</p><label>نشانی سرور</label><input id="hksUrl" dir="ltr" placeholder="https://api.example.com" value="'+esc(s.url||'')+'"><label>نام کاربری</label><input id="hksU" dir="ltr" autocomplete="username"><label>رمز عبور</label><input id="hksP" type="password" autocomplete="current-password"><label>شناسه شرکت (اختیاری)</label><input id="hksC" dir="ltr"><div class="row" style="margin-top:8px"><button class="btn" onclick="hksLogin()">ورود</button></div>'+(s.pending?'<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>':'')}
- else{h+='<p>وارد شده‌اید ('+esc(s.role)+') — '+esc(s.url)+'</p><p class="mu">منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">خروج</button></div>'+
-  '<p class="mu">اسناد حسابداری خودکار و حساب‌های تفصیلی اشخاص نیز همراه سایر اطلاعات همگام‌سازی می‌شوند. در صورت تعارض، از همین بخش آن را بررسی و اصلاح کنید.</p>'}
+ if(!hks)return '';var s=hks.status(),h='<div class="card"><b>۲. اتصال به هاست حساب‌کده</b>';
+ if(!s.loggedIn){h+='<p class="mu">ورود فقط با نام کاربری و رمز اختصاصی صادرشده توسط مدیر کل امکان‌پذیر است. ثبت‌نام عمومی یا اتصال با Gmail وجود ندارد.</p><label>سرور رسمی حساب‌کده</label><input id="hksUrl" dir="ltr" readonly value="'+HK_API_URL+'"><label>نام کاربری</label><input id="hksU" dir="ltr" autocomplete="username"><label>رمز عبور</label><input id="hksP" type="password" autocomplete="current-password"><div class="row" style="margin-top:8px"><button class="btn" onclick="hksLogin()">ورود به هاست</button></div>'+(s.pending?'<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>':'')}
+ else{h+='<p>وارد شده‌اید ('+esc(s.role)+') — '+esc(s.url)+'</p><p class="mu">منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">خروج</button></div><p class="mu">اطلاعات این شرکت در فضای اختصاصی همان شرکت نگهداری می‌شود. در صورت تعارض، ارسال متوقف و مورد برای بررسی نمایش داده می‌شود.</p>'}
  if(s.lastError)h+='<p class="out">'+esc(s.lastError)+'</p>';if(hksMsg)h+='<p class="mu">'+esc(hksMsg)+'</p>';
  h+=s.conflicts.map(function(c){var raw='';try{raw=c.op.payload?JSON.stringify(JSON.parse(c.op.payload),null,2):JSON.stringify({id:c.op.entity_id},null,2)}catch(e){raw=String(c.op.payload||'{}')}return '<div class="card" style="border:1px solid var(--rd,#c33)"><b>تعارض: '+esc(c.op.entity)+' / '+esc(c.op.entity_id)+'</b><p class="mu">'+esc(c.reason)+'. نسخه سرور دست‌نخورده می‌ماند. می‌توانید نسخه محلی را در قالب JSON اصلاح و سپس برای سرور ارسال کنید، یا نسخه سرور را نگه دارید.</p><label>اصلاح دستی نسخه محلی (JSON)</label><textarea id="hksConflict_'+esc(c.op.op_id)+'" rows="8" dir="ltr" style="font-family:monospace;direction:ltr;text-align:left">'+esc(raw)+'</textarea><div class="row"><button class="btn" onclick="hksEditConflict(\''+c.op.op_id+'\')">تأیید اصلاح و ارسال به سرور</button><button class="btn g" onclick="hksResolve(\''+c.op.op_id+'\',\'server\')">نگه‌داشتن نسخه سرور</button><button class="btn" onclick="hksResolve(\''+c.op.op_id+'\',\'mine\')">ارسال نسخه فعلی من</button></div></div>'}).join('');
  return h+'</div>'}
-function hksLogin(){var url=$('#hksUrl').value,old=hks.status().url;if(old&&url.trim().replace(/\/+$/,'')!==old&&!confirm('سرور عوض می‌شود و وضعیت همگام‌سازی قبلی صفر می‌شود. ادامه می‌دهید؟'))return;
- hks.login(url,$('#hksU').value.trim(),$('#hksP').value,$('#hksC').value.trim()).then(function(){hksMsg='';$('#hksP')&&($('#hksP').value='');render();if(confirm('برای اولین بار همگام‌سازی شود؟ اگر روی سرور داده‌ای هست، رکوردهای هم‌شناسه با نسخه سرور جایگزین می‌شوند و داده‌های محلی دیگر به سرور اضافه می‌شوند.'))hksSync()}).catch(function(e){hksMsg='ورود ناموفق: '+(e.message||e);render()})}
+function hksLogin(){var url=HK_API_URL,old=hks.status().url;if(old&&url.trim().replace(/\/+$/,'')!==old&&!confirm('سرور عوض می‌شود و وضعیت همگام‌سازی قبلی صفر می‌شود. ادامه می‌دهید؟'))return;
+ hks.login(url,$('#hksU').value.trim(),$('#hksP').value,'').then(function(){hksMsg='';$('#hksP')&&($('#hksP').value='');render();if(confirm('برای اولین بار همگام‌سازی شود؟ اگر روی سرور داده‌ای هست، رکوردهای هم‌شناسه با نسخه سرور جایگزین می‌شوند و داده‌های محلی دیگر به سرور اضافه می‌شوند.'))hksSync()}).catch(function(e){hksMsg='ورود ناموفق: '+(e.message||e);render()})}
 function hksSync(){if(hksBusy)return;hksBusy=true;render();hks.sync().then(function(){hksBusy=false;render()},function(e){hksBusy=false;hksMsg=String(e.message||e);render()})}
 function hksInvoiceBlocked(){if(!hks)return false;var st=hks.status();return !!(st.conflicts&&st.conflicts.length)||!!st.conflictResolutionPending}
 function hksEditConflict(id){var el=$('#hksConflict_'+id);if(!el){hksMsg='کادر اصلاح تعارض پیدا نشد.';render();return}var data;try{data=JSON.parse(el.value)}catch(e){alert('ساختار JSON معتبر نیست؛ لطفاً متن اصلاح‌شده را بررسی کنید.');return}hks.updateConflict(id,data).then(function(){return hks.resolve(id,'mine')}).then(function(){hksMsg='اصلاح ثبت شد؛ در انتظار تأیید سرور…';render();hksSync()},function(e){hksMsg='اصلاح تعارض انجام نشد: '+String(e.message||e);render()})}
 function hksResolve(id,ch){if(ch==='server'&&!confirm('نسخه محلی این رکورد با نسخه سرور جایگزین می‌شود.'))return;hks.resolve(id,ch).then(function(){render();if(ch==='mine')hksSync()},function(e){hksMsg=String(e.message||e);render()})}
 setInterval(function(){if(hks&&hks.status().loggedIn&&navigator.onLine&&!hksBusy)hksSync()},120000);
 window.addEventListener('online',function(){if(hks&&hks.status().loggedIn&&!hksBusy)hksSync()});
-
-/* ===== همگام‌سازی با Google Drive (hk-gdrive.js) — بخش افزوده‌شده؛ منطق قبلی همگام‌سازی تغییر نکرده است ===== */
-var HK_GDRIVE_CLIENT_ID='';/* اختیاری: اگر Client ID گوگل خودتان را اینجا بگذارید، کاربران نهایی نیازی به وارد کردن آن ندارند */
-var gd=window.HKDrive?HKDrive.create({storage:localStorage,defaultClientId:HK_GDRIVE_CLIENT_ID,merge3:syncMerge3,deviceId:syncDevice,isOnline:function(){return navigator.onLine},
- getDb:function(){return db},
- setDb:function(d){db=d;try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}},
- replaceLocal:function(d){syncReplaceLocal(d)},
- onApplied:function(){gdRender()},
- onConflict:function(b,l,r,p){try{syncRememberConflict(b,l,r,p)}catch(e){}}}):null,
- gdMsg='',gdBusy=false,gdRemote=null,gdTimer=null,gdPre=false;
-function gdRender(){try{var a=document.activeElement,t=a&&a.tagName;if(typeof t==='string'&&/^(INPUT|TEXTAREA|SELECT)$/.test(t))return;render()}catch(e){}}
-function gdLine(msg,kind){gdMsg=msg;var el=document.getElementById('gdState');if(el)el.innerHTML='<b class="'+(kind==='bad'?'out':'in')+'">'+esc(msg)+'</b>'}
-function gdSchedule(){if(!gd)return;var s=gd.status();if(!s.active||!s.autoSync||s.conflict)return;clearTimeout(gdTimer);gdTimer=setTimeout(gdAuto,1800)}
-function gdAfter(r,manual){
- var m={uptodate:'اطلاعات با Google Drive یکسان است.',pushed:'تغییرات این دستگاه روی Google Drive ثبت شد.',pulled:'تغییرات Google Drive روی این دستگاه اعمال شد.',merged:'ادغام هوشمند انجام شد؛ تغییرات هر دو سمت حفظ شد.',offline:'اینترنت قطع است؛ پس از اتصال دوباره همگام می‌شود.',busy:'همگام‌سازی در حال انجام است.'};
- if(r.state==='conflict'){gdLine('تعارض واقعی در '+r.paths.length+' مورد؛ هیچ داده‌ای بازنویسی نشد. از بخش همگام‌سازی تصمیم بگیرید.','bad');if(manual)alert('تعارض‌ها ثبت شدند و هیچ داده‌ای حذف یا بازنویسی نشد. موارد: '+r.paths.slice(0,8).join('، '));return}
- if(r.conflicts&&r.conflicts.length){gdLine('ادغام انجام شد، ولی '+r.conflicts.length+' مورد نیازمند بررسی است (بخش «بررسی تعارض‌ها»).','bad');return}
- gdLine(m[r.state]||'انجام شد.','ok')}
-function gdError(e){gdLine('Google Drive: '+(e&&e.message||e),'bad')}
-async function gdAuto(){
- if(!gd||gdBusy)return;var s=gd.status();
- if(!s.active||!s.autoSync||s.conflict||s.needsReconnect||s.busy||!navigator.onLine||document.hidden)return;
- gdBusy=true;
- try{gdAfter(await gd.sync(),false)}catch(e){gdError(e)}finally{gdBusy=false;gdBar()}}
-function gdBar(){
- if(!gd)return;var s=gd.status(),need=s.active&&(s.needsReconnect||s.conflict),el=document.getElementById('gdBar');
- if(!need){if(el)el.style.display='none';return}
- if(!el){el=document.createElement('div');el.id='gdBar';el.style.cssText='position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:49;background:var(--tx);color:#fff;padding:9px 12px;border-radius:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px';document.body.appendChild(el)}
- el.style.display='flex';
- el.innerHTML='<span>'+(s.conflict?'همگام‌سازی Google Drive به‌خاطر تعارض متوقف است.':'برای ادامه همگام‌سازی Google Drive دوباره وارد شوید.')+'</span><button class="btn s g" onclick="'+(s.conflict?"tab='sync';render()":'gdReconnect()')+'">'+(s.conflict?'بررسی':'اتصال دوباره')+'</button>'}
-function gdDone(){gdBusy=false;gdBar();render()}
-function gdSaveClientId(){var v=($('#gdCid')||{}).value||'',s=gd.status();
- if(s.connected&&v.trim()!==s.clientId&&!confirm('با تغییر Client ID اتصال فعلی قطع می‌شود و باید دوباره وارد شوید. ادامه می‌دهید؟'))return;
- try{gd.setClientId(v);gdMsg='';gdRemote=null}catch(e){gdMsg=e.message}render()}
-function gdConnect(){
- if(!gd||gdBusy)return;
- if(location.protocol==='file:'){alert('ورود با گوگل از فایل مستقیم (file://) ممکن نیست؛ برنامه را از نشانی https باز کنید.');return}
- var inp=$('#gdCid');if(inp&&!gd.status().connected){try{gd.setClientId(inp.value)}catch(e){gdMsg=e.message;render();return}}
- if(!gd.status().hasClientId){gdMsg='ابتدا Client ID گوگل را وارد کنید.';render();return}
- gdBusy=true;gdMsg='';render();
- gd.connect().then(function(){return gd.inspect()}).then(function(r){gdRemote=r}).catch(gdError).then(gdDone)}
-function gdInspect(){if(gdBusy)return;gdBusy=true;gdMsg='';render();gd.inspect().then(function(r){gdRemote=r}).catch(gdError).then(gdDone)}
-function gdReconnect(){if(!gd||gdBusy)return;gdBusy=true;gdMsg='';render();gd.connect({selectAccount:false}).then(function(){return gd.sync()}).then(function(r){gdAfter(r,false)}).catch(gdError).then(gdDone)}
-function gdSyncNow(){if(!gd||gdBusy)return;gdBusy=true;gdMsg='';render();gd.sync({interactive:true}).then(function(r){gdAfter(r,true)}).catch(gdError).then(gdDone)}
-function gdUpload(replace){
- if(!gd||gdBusy)return;
- if(replace&&!confirm('اطلاعات روی Google Drive با اطلاعات این دستگاه جایگزین می‌شود و تغییراتی که دستگاه‌های دیگر ثبت کرده‌اند از Drive برداشته می‌شود. قبل از آن یک نسخه پشتیبان از Drive دانلود می‌شود. ادامه می‌دهید؟'))return;
- gdBusy=true;gdMsg='';render();
- var p=replace?gd.fetchRemote().then(function(r){if(r.exists)syncDownloadBackup(r.doc,'hesabkade-drive-backup-before-replace.json')}):Promise.resolve();
- p.then(function(){return gd.upload({replace:!!replace})}).then(function(){gdRemote=null;gdLine('اطلاعات این دستگاه روی Google Drive ثبت شد.','ok')}).catch(gdError).then(gdDone)}
-function gdRestore(){
- if(!gd||gdBusy)return;
- if(!confirm('اطلاعات فعلی این دستگاه با اطلاعات Google Drive جایگزین می‌شود. قبل از جایگزینی یک فایل پشتیبان از اطلاعات فعلی دانلود می‌شود. ادامه می‌دهید؟'))return;
- gdBusy=true;gdMsg='';render();syncDownloadBackup(db,'hesabkade-backup-before-drive-restore.json');
- gd.restore().then(function(){gdRemote=null;gdLine('اطلاعات از Google Drive دریافت شد.','ok')}).catch(gdError).then(gdDone)}
-function gdDisconnect(){if(!gd||!confirm('اتصال این دستگاه به Google Drive قطع می‌شود. فایل همگام‌سازی در Drive حذف نمی‌شود و اطلاعات این دستگاه دست‌نخورده می‌ماند. ادامه می‌دهید؟'))return;gd.disconnect();gdRemote=null;gdMsg='';gdBar();render()}
-function gdToggleAuto(el){gd.setAuto(!!el.checked);if(el.checked)gdSchedule()}
-function vGdrive(){
- if(!gd)return '';
- var s=gd.status(),okEnv=location.protocol==='https:'||/^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href||''),h;
- if(okEnv&&!gdPre){gdPre=true;try{gd.preload()}catch(e){}}
- h='<div class="card"><b>همگام‌سازی با Google Drive</b><p class="mu">اطلاعات برنامه در پوشه پنهان و اختصاصی همین برنامه در Google Drive شما ذخیره می‌شود؛ برنامه به سایر فایل‌های Drive دسترسی ندارد. هر دستگاه یا مرورگری که با همان جی‌میل (و همان Client ID) وارد شود، همین اطلاعات را دریافت می‌کند و تغییرات مستقل ادغام می‌شوند. این روش را هم‌زمان با «سرور مرکزی» یا «سرور محلی» روی یک مجموعه دستگاه فعال نکنید.</p>';
- if(!okEnv)h+='<p class="out">ورود با گوگل فقط روی نشانی https (یا localhost) کار می‌کند، نه از فایل مستقیم روی دستگاه.</p>';
- if(!s.connected){
-  h+='<label>Client ID گوگل</label><input id="gdCid" dir="ltr" autocomplete="off" placeholder="1234567890-xxxx.apps.googleusercontent.com" value="'+esc(s.clientId)+'"><div class="row" style="margin-top:12px"><button class="btn" '+(gdBusy||!okEnv?'disabled':'')+' onclick="gdConnect()">'+(gdBusy?'در حال اتصال…':'ورود با Google و اتصال')+'</button></div>'+
-  '<details style="margin-top:6px"><summary>راهنمای ساخت Client ID (یک‌بار، حدود ۵ دقیقه)</summary><ol class="mu" style="line-height:2"><li>در console.cloud.google.com یک پروژه جدید بسازید.</li><li>از APIs &amp; Services ▸ Library، «Google Drive API» را Enable کنید.</li><li>در OAuth consent screen نوع External را انتخاب کنید و نام برنامه و ایمیل پشتیبانی را بدهید. در بخش Scopes این دو را اضافه کنید: <span dir="ltr">.../auth/drive.appdata</span> و <span dir="ltr">.../auth/userinfo.email</span>. تا وقتی برنامه در حالت Testing است، جی‌میل‌هایی که وارد می‌شوند را در Test users اضافه کنید.</li><li>در Credentials ▸ Create credentials ▸ OAuth client ID، نوع Web application را انتخاب کنید و در Authorized JavaScript origins نشانی https همین برنامه را (بدون مسیر، مثل <span dir="ltr">https://example.com</span>) وارد کنید.</li><li>Client ID ساخته‌شده را بالا وارد کنید. روی همه دستگاه‌ها باید همین یک Client ID و همین جی‌میل باشد، وگرنه دستگاه‌ها فایل یکدیگر را نمی‌بینند.</li></ol></details>'}
- else{
-  h+='<p>متصل با: <b dir="ltr">'+esc(s.email||'حساب Google')+'</b></p>';
-  if(s.needsInitial){
-   h+='<p class="mu">اتصال اولیه: برای جلوگیری از حذف ناخواسته اطلاعات، هیچ ادغامی بدون یک نسخه پایه انجام نمی‌شود.</p>';
-   if(gdRemote===null)h+='<div class="row"><button class="btn g" '+(gdBusy?'disabled':'')+' onclick="gdInspect()">بررسی وضعیت Drive</button></div>';
-   else if(!gdRemote.exists)h+='<p>هنوز فایلی در Drive نیست.</p><div class="row"><button class="btn" '+(gdBusy?'disabled':'')+' onclick="gdUpload(false)">ثبت اطلاعات این دستگاه روی Drive</button></div>';
-   else h+='<p>در Drive از قبل اطلاعات هست (نسخه '+esc(gdRemote.revision)+(gdRemote.updatedAt?' — '+esc(new Date(gdRemote.updatedAt).toLocaleString('fa-IR')):'')+').</p><div class="row"><button class="btn" '+(gdBusy?'disabled':'')+' onclick="gdRestore()">دریافت اطلاعات از Drive</button><button class="btn g" '+(gdBusy?'disabled':'')+' onclick="gdUpload(true)">جایگزینی Drive با اطلاعات این دستگاه</button></div><p class="mu">اگر این دستگاه تازه است «دریافت» را بزنید. اگر هر دو سمت اطلاعات مهم دارند، ابتدا از هر دو پشتیبان JSON بگیرید.</p>'}
-  else{
-   h+='<p class="mu">نسخه: '+esc(s.revision)+(s.lastSync?' | آخرین همگام‌سازی: '+esc(new Date(s.lastSync).toLocaleString('fa-IR')):'')+'</p>';
-   if(s.needsReconnect)h+='<p class="out">نشست گوگل منقضی شده؛ برای ادامه همگام‌سازی دوباره وارد شوید.</p><div class="row"><button class="btn" '+(gdBusy?'disabled':'')+' onclick="gdReconnect()">اتصال دوباره</button></div>';
-   if(s.conflict)h+='<div class="card" style="border:1px solid var(--rd,#c33)"><b class="out">تعارض واقعی؛ هیچ داده‌ای بازنویسی نشد</b><p class="mu">یک مقدار هم‌زمان روی دو دستگاه تغییر کرده یا یک رکورد فقط در یک سمت حذف شده است. همگام‌سازی خودکار تا رفع تعارض متوقف است. موارد: '+esc(s.conflict.paths.slice(0,8).join('، '))+(s.conflict.total>8?' و …':'')+'</p><div class="row"><button class="btn" '+(gdBusy?'disabled':'')+' onclick="gdRestore()">نگه‌داشتن نسخه Drive</button><button class="btn g" '+(gdBusy?'disabled':'')+' onclick="gdUpload(true)">نگه‌داشتن نسخه این دستگاه</button><button class="btn g" onclick="syncShowConflicts()">جزئیات</button></div></div>';
-   h+='<div class="row"><button class="btn" '+(gdBusy?'disabled':'')+' onclick="gdSyncNow()">'+(gdBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" '+(gdBusy?'disabled':'')+' onclick="gdDisconnect()">قطع اتصال</button></div><label><input type="checkbox" '+(s.autoSync?'checked':'')+' onchange="gdToggleAuto(this)"> همگام‌سازی خودکار (پس از هر ثبت و هر یک دقیقه)</label>'}}
- h+='<div id="gdState" class="accounting-note">'+(gdMsg?'<b>'+esc(gdMsg)+'</b>':(s.lastError?'<b class="out">'+esc(s.lastError)+'</b>':'شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')))+'</div></div>';
- return h}
-if(gd){var gdSchedOrig=scheduleAutoSync;scheduleAutoSync=function(){gdSchedOrig.apply(this,arguments);gdSchedule()}}
-window.addEventListener('online',function(){gdAuto()});
-window.addEventListener('focus',function(){gdAuto()});
-document.addEventListener('visibilitychange',function(){if(!document.hidden)gdAuto()});
-setInterval(function(){gdAuto()},60000);
-setTimeout(function(){gdAuto()},4000);
-gdBar();
 
 render();
 </script>

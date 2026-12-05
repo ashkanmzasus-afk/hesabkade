@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - master
+      - fix/connection-view-and-original-logo
 
 permissions:
   contents: read
@@ -16,6 +17,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify connection screen and scripts
+        run: node tests/connection-screen-test.js && node tests/icon-cache-test.js
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -45,7 +49,7 @@ jobs:
         working-directory: android
         run: npm run android:sync
 
-      - name: Generate Android app icons from the abacus logo
+      - name: Generate Android app icons from the shared header logo
         working-directory: android
         run: npx capacitor-assets generate --android
 
