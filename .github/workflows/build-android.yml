@@ -32,7 +32,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/control
+      ADMIN_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/control
       JWT_SECRET: test-only-secret-that-is-long-enough-for-integration
       CORS_ORIGINS: http://127.0.0.1:3000
     steps:
@@ -55,15 +55,20 @@ jobs:
         working-directory: server
         run: |
           echo "TENANT_DB_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
-          PGPASSWORD=postgres psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_a"
-          PGPASSWORD=postgres psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_b"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE control_user LOGIN PASSWORD 'control_pass'"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER DATABASE control OWNER TO control_user"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE tenant_a_user LOGIN PASSWORD 'tenant_a_pass'"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE tenant_b_user LOGIN PASSWORD 'tenant_b_pass'"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_a OWNER tenant_a_user"
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE tenant_b OWNER tenant_b_user"
+          echo "DATABASE_URL=postgres://control_user:control_pass@127.0.0.1:5432/control" >> "$GITHUB_ENV"
       - name: Provision two isolated companies using the admin-only CLI
         working-directory: server
         env:
           COMPANY_NAME: Test Company A
           COMPANY_USERNAME: tenant_a
           COMPANY_PASSWORD: TestPass123!
-          TENANT_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/tenant_a
+          TENANT_DATABASE_URL: postgres://tenant_a_user:tenant_a_pass@127.0.0.1:5432/tenant_a
         run: node scripts-provision-company.js
       - name: Provision second company
         working-directory: server
@@ -71,7 +76,7 @@ jobs:
           COMPANY_NAME: Test Company B
           COMPANY_USERNAME: tenant_b
           COMPANY_PASSWORD: TestPass123!
-          TENANT_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/tenant_b
+          TENANT_DATABASE_URL: postgres://tenant_b_user:tenant_b_pass@127.0.0.1:5432/tenant_b
         run: node scripts-provision-company.js
       - name: Start API and test real PostgreSQL tenant isolation
         working-directory: server
