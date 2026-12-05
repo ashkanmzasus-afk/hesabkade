@@ -71,7 +71,7 @@ function clean(value: unknown, max: number): string {
     const username = clean(b?.username, 64).toLowerCase();
     const password = String(b?.password || '');
     const r = await controlPool.query(
-      'SELECT u.id,u.company_id,u.password_hash,u.failed_logins,u.locked_until,u.active,c.active AS company_active FROM users u JOIN companies c ON c.id=u.company_id WHERE lower(u.username)=lower($1) LIMIT 1',
+      'SELECT u.id,u.company_id,u.password_hash,u.failed_logins,u.locked_until,u.active,u.role,c.active AS company_active FROM users u JOIN companies c ON c.id=u.company_id WHERE lower(u.username)=lower($1) LIMIT 1',
       [username]
     );
     const u = r.rows[0];
