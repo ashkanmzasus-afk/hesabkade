@@ -22,6 +22,8 @@ async function login(username) {
   const tokenB = await login('tenant_b');
   const opId = randomUUID();
   const entityId = randomUUID();
+  const verify = require('../dist/core/auth').verifyToken(tokenA, process.env.JWT_SECRET);
+  console.log('Verified token claims:', verify);
   const push = await call('/sync/push', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenA },
@@ -30,7 +32,8 @@ async function login(username) {
       op: 'upsert', base_version: 0, payload: JSON.stringify({ id: entityId, name: 'tenant-a-only' })
     }] })
   });
-  assert.equal(push.status, 201, 'company A push should succeed');
+  console.log('Company A push response:', push.status, push.body);
+  assert.equal(push.status, 201, 'company A push should succeed: ' + JSON.stringify(push.body));
   assert.equal(push.body.results?.[0]?.status, 'applied', 'company A operation should be applied');
 
   const pullA = await call('/sync/pull?since=0', { headers: { authorization: 'Bearer ' + tokenA } });
