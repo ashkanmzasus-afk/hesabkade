@@ -806,9 +806,6 @@ function hksResolve(id,ch){if(ch==='server'&&!confirm('نسخه محلی این 
 setInterval(function(){if(hks&&hks.status().loggedIn&&navigator.onLine&&!hksBusy)hksSync()},120000);
 window.addEventListener('online',function(){if(hks&&hks.status().loggedIn&&!hksBusy)hksSync()});
 
-render()}
-
-
 render();
 </script>
 <div id="pwaBar" style="display:none;position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;z-index:50;background:var(--pr);color:#fff;padding:9px 12px;border-radius:10px;align-items:center;gap:10px;justify-content:space-between"><span id="pwaMsg"></span><span><button class="btn s g" id="pwaOk"></button> <button class="btn s g" onclick="document.getElementById('pwaBar').style.display='none'">بعداً</button></span></div>
