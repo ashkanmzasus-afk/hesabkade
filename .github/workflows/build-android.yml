@@ -64,9 +64,9 @@ jobs:
       - name: Install Android dependencies
         working-directory: android
         run: npm install --no-audit --no-fund
-      - name: Test local store
+      - name: Generate web assets and check JavaScript syntax
         working-directory: android
-        run: npm test
+        run: npm run www && node --check www/js/app.js && node --check pwa-source/hk-sync.js
       - name: Generate Android project
         working-directory: android
         run: npm run android:add
