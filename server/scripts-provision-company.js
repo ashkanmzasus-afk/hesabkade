@@ -31,7 +31,7 @@ async function main() {
   const tenantUrl = process.env.TENANT_DATABASE_URL.trim();
   if (!companyName || !/^[a-z0-9._-]{3,64}$/.test(username)) throw new Error('نام شرکت یا نام کاربری معتبر نیست.');
   if (password.length < 8) throw new Error('رمز ورود شرکت باید حداقل ۸ نویسه باشد.');
-  let control, tenant;
+  let control, tenant, controlClient, tenantClient;
   try {
     control = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
     tenant = new Pool({ connectionString: tenantUrl, max: 1 });
@@ -43,27 +43,31 @@ async function main() {
     if (check.rows[0].n !== 0) throw new Error('پایگاه شرکت خالی نیست؛ برای جلوگیری از حذف یا تداخل، عملیات متوقف شد.');
     const schema = fs.readFileSync(path.join(__dirname, 'db', '001-schema.sql'), 'utf8');
     const sync = fs.readFileSync(path.join(__dirname, 'db', '002-sync-store.sql'), 'utf8');
-    await tenant.query('BEGIN');
+    const companyId = crypto.randomUUID();
+    const userId = crypto.randomUUID();
+    tenantClient = await tenant.connect();
+    await tenantClient.query('BEGIN');
     try {
-      await tenant.query(schema);
-      await tenant.query(sync);
-      const companyId = crypto.randomUUID();
-      const userId = crypto.randomUUID();
-      await tenant.query('INSERT INTO companies(id,name) VALUES($1,$2)', [companyId, companyName]);
-      await tenant.query('COMMIT');
-      await control.query('BEGIN');
-      try {
-        await control.query('INSERT INTO companies(id,name,db_url_enc) VALUES($1,$2,$3)', [companyId, companyName, encryptUrl(tenantUrl, key)]);
-        await control.query('INSERT INTO users(id,company_id,username,password_hash,role) VALUES($1,$2,$3,$4,$5)', [userId, companyId, username, hashPassword(password), 'owner']);
-        await control.query('COMMIT');
-      } catch (e) { await control.query('ROLLBACK'); throw e; }
-      console.log('شرکت با موفقیت ایجاد شد.');
-      console.log('نام شرکت: ' + companyName);
-      console.log('نام کاربری اتصال: ' + username);
-      console.log('شناسه شرکت: ' + companyId);
-      console.log('رمز عبور فقط در زمان اجرا دریافت شد و ذخیره خام نشد.');
-    } catch (e) { try { await tenant.query('ROLLBACK'); } catch (_) {} throw e; }
+      await tenantClient.query(schema);
+      await tenantClient.query(sync);
+      await tenantClient.query('INSERT INTO companies(id,name) VALUES($1,$2)', [companyId, companyName]);
+      await tenantClient.query('COMMIT');
+    } catch (e) { await tenantClient.query('ROLLBACK'); throw e; }
+    controlClient = await control.connect();
+    await controlClient.query('BEGIN');
+    try {
+      await controlClient.query('INSERT INTO companies(id,name,db_url_enc) VALUES($1,$2,$3)', [companyId, companyName, encryptUrl(tenantUrl, key)]);
+      await controlClient.query('INSERT INTO users(id,company_id,username,password_hash,role) VALUES($1,$2,$3,$4,$5)', [userId, companyId, username, hashPassword(password), 'owner']);
+      await controlClient.query('COMMIT');
+    } catch (e) { await controlClient.query('ROLLBACK'); throw e; }
+    console.log('شرکت با موفقیت ایجاد شد.');
+    console.log('نام شرکت: ' + companyName);
+    console.log('نام کاربری اتصال: ' + username);
+    console.log('شناسه شرکت: ' + companyId);
+    console.log('رمز عبور فقط در زمان اجرا دریافت شد و ذخیره خام نشد.');
   } finally {
+    if (tenantClient) tenantClient.release();
+    if (controlClient) controlClient.release();
     if (tenant) await tenant.end().catch(() => {});
     if (control) await control.end().catch(() => {});
   }
