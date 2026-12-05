@@ -55,7 +55,7 @@ function clean(value: unknown, max: number): string {
   canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest();
     const authorization = String(req.headers.authorization || req.get?.('authorization') || '').trim();
-    const m = /^Bearer\\s+([^\\s]+)$/i.exec(authorization);
+    const m = /^Bearer\s+([^\s]+)$/i.exec(authorization);
     let c: any = null;
     try { c = m && verifyToken(m[1], SECRET); } catch (_) { c = null; }
     if (!c || !c.sub || !c.company || !c.role) throw new UnauthorizedException();
