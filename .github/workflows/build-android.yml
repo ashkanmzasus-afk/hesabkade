@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hesabkade-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify-server:
     runs-on: ubuntu-latest
