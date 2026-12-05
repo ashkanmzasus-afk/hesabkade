@@ -27,6 +27,10 @@ async function main() {
   fs.mkdirSync(androidAssets, { recursive: true });
   fs.writeFileSync(path.join(androidAssets, 'icon-only.png'), square);
   fs.writeFileSync(path.join(androidAssets, 'icon-foreground.png'), square);
+  // Adaptive launcher icons require an explicit background resource.
+  await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 74, g: 35, b: 103, alpha: 1 } } })
+    .png()
+    .toFile(path.join(androidAssets, 'icon-background.png'));
 
   for (const dir of [
     path.join(repoRoot, 'pwa', 'icons'),
