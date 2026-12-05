@@ -20,4 +20,5 @@ fs.copyFileSync(path.join(path.dirname(src),'hk-sync.js'),path.join(www,'js/hk-s
 fs.copyFileSync(path.join(path.dirname(src),'hk-gdrive.js'),path.join(www,'hk-gdrive.js'));
 h=h.replace('<script src="hk-sync.js"></script>','');
 fs.cpSync(path.join(path.dirname(src),'icons'),path.join(www,'icons'),{recursive:true});
+fs.copyFileSync(path.join(root,'..','pwa','logo-hesabkade-transparent.svg'),path.join(www,'logo-hesabkade-transparent.svg'));
 console.log('www آماده شد:',fs.readdirSync(www).join(', '));
