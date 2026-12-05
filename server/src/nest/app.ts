@@ -54,7 +54,8 @@ function clean(value: unknown, max: number): string {
 @Injectable() class JwtGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest();
-    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    const authorization = String(req.headers.authorization || req.get?.('authorization') || '').trim();
+    const m = /^Bearer\\s+([^\\s]+)$/i.exec(authorization);
     let c: any = null;
     try { c = m && verifyToken(m[1], SECRET); } catch (_) { c = null; }
     if (!c || !c.sub || !c.company || !c.role) throw new UnauthorizedException();
