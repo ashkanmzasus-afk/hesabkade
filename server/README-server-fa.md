@@ -3,7 +3,7 @@
 ## معماری نهایی اتصال
 
 - برنامه دو روش مستقل دارد: **LAN** و **اتصال از طریق هاست**.
-- LAN قابلیت مستقل برنامه است؛ کد همگام‌سازی LAN در این تغییرات دست‌کاری نمی‌شود.
+- LAN قابلیت مستقل برنامه است؛ کد همگام‌سازی LAN در این تغییرات دست‌کاری نشده است.
 - اتصال هاست فقط با نام کاربری و رمز عبوری انجام می‌شود که مدیر کل از قبل برای شرکت ایجاد کرده است.
 - برای هر شرکت یک پایگاه PostgreSQL مستقل ساخته می‌شود. تمام دستگاه‌های همان شرکت با همان نام کاربری و رمز برنامه به همان پایگاه متصل می‌شوند.
 - نام کاربری برنامه در کل سامانه یکتا است تا سرور بتواند شرکت و پایگاه مربوط را بدون دریافت شناسه شرکت از کاربر پیدا کند.
@@ -37,7 +37,7 @@
 - `DATABASE_URL`: نشانی اتصال پایگاه مرکزی
 - `JWT_SECRET`: رشته تصادفی محرمانه با حداقل ۳۲ نویسه
 - `TENANT_DB_ENCRYPTION_KEY`: کلید base64 با دقیقاً ۳۲ بایت داده
-- `CORS_ORIGINS`: دامنه برنامه، مانند `https://heesabkade.ir`
+- `CORS_ORIGINS`: دامنه برنامه و مبدأ WebView اندروید، مثلاً `https://heesabkade.ir,https://localhost`
 
 برای تولید دو کلید روی ترمینال:
 ```bash
@@ -51,18 +51,20 @@ openssl rand -hex 48
 1. یک پایگاه داده خالی با نام اختصاصی بسازید.
 2. یک کاربر پایگاه داده اختصاصی بسازید.
 3. همان کاربر را فقط به همان پایگاه اختصاص دهید و مجوزهای لازم را فعال کنید.
-4. نشانی اتصال PostgreSQL همان پایگاه را آماده کنید.
+4. نشانی اتصال PostgreSQL همان پایگاه را آماده کنید. اگر رمز کاربر دارای نویسه‌های خاص است، آن را در URL به‌درستی percent-encode کنید.
 
-سپس از SSH/Terminal، متغیرهای زیر را فقط برای همان اجرای مدیر کل تنظیم کنید و ابزار را اجرا کنید. رمزها را در فایل‌های عمومی یا کد برنامه قرار ندهید:
+سپس از SSH/Terminal، مقادیر پایگاه مرکزی و کلید رمزگذاری را به‌صورت ورودی مخفی وارد کنید و ابزار را اجرا کنید. در هر بار اجرا، مشخصات شرکت و پایگاه اختصاصی را وارد می‌کنید:
 
 ```bash
+read -r -s -p "Control DATABASE_URL: " DATABASE_URL; echo; export DATABASE_URL
+read -r -s -p "Tenant encryption key: " TENANT_DB_ENCRYPTION_KEY; echo; export TENANT_DB_ENCRYPTION_KEY
 read -r -p "Company name: " COMPANY_NAME
 read -r -p "Company username: " COMPANY_USERNAME
 read -r -s -p "Company app password: " COMPANY_PASSWORD; echo
 read -r -s -p "Tenant PostgreSQL URL: " TENANT_DATABASE_URL; echo
 export COMPANY_NAME COMPANY_USERNAME COMPANY_PASSWORD TENANT_DATABASE_URL
 node scripts-provision-company.js
-unset COMPANY_NAME COMPANY_USERNAME COMPANY_PASSWORD TENANT_DATABASE_URL
+unset DATABASE_URL TENANT_DB_ENCRYPTION_KEY COMPANY_NAME COMPANY_USERNAME COMPANY_PASSWORD TENANT_DATABASE_URL
 ```
 
 ابزار:
