@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="hk-sync.js"></script>
-<script src="hk-gdrive.js"></script>
+
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2457d6">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -61,6 +61,7 @@ main{padding-bottom:120px}
 var K='anbar_db_v1',tab='dash',ed=null,kp='',journalFrom='',journalTo='',trialFrom='',trialTo='';
 var SYNC_KEY='hesabkade_lan_sync_v1',syncCfg={host:'',token:'',mode:'lan',deviceId:'',revision:null,lastSnapshot:null,autoSync:true};
 try{var sc=JSON.parse(localStorage.getItem(SYNC_KEY)||'null');if(sc)syncCfg=Object.assign(syncCfg,sc)}catch(e){}
+syncCfg.mode='lan';
 if(!syncCfg.deviceId){syncCfg.deviceId='device_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg))}
 var db={name:'حساب‌کده',products:[],parties:[],invoices:[],payments:[]};
 try{var s=localStorage.getItem(K);if(s)db=JSON.parse(s)}catch(e){}
@@ -286,12 +287,10 @@ function vKar(){
  var op=db.products.filter(function(p){return (p.oq||0)&&(!kp||p.id==kp)}).map(function(p){return '<tr><td>-</td><td>اولیه</td><td>'+p.name+'</td><td class="in">'+f(p.oq)+'</td><td></td><td>'+f(p.oc)+'</td><td>'+f(p.oq)+'</td></tr>'}).join('');
  return '<div class="row"><select onchange="kp=this.value;render()"><option value="">همه کالاها</option>'+db.products.map(function(p){return '<option value="'+p.id+'"'+(p.id==kp?' selected':'')+'>'+p.name+'</option>'}).join('')+'</select></div><div class="card sc"><table><tr><th>تاریخ</th><th>فاکتور</th><th>کالا</th><th>ورود</th><th>خروج</th><th>قیمت</th><th>مانده</th></tr>'+op+m.map(function(x){var p=P(x.pid);return '<tr><td>'+jd(x.date)+'</td><td>'+x.no+'</td><td>'+(p?p.name:'')+'</td><td class="in">'+(x.type=='buy'?f(x.qty):'')+'</td><td class="out">'+(x.type=='sell'?f(x.qty):'')+'</td><td>'+f(x.price)+'</td><td>'+f(x.bal)+'</td></tr>'}).join('')+'</table></div>';
 }
-function vSync(){return vGdrive()+vHks()+vSyncOld()}
+function vSync(){return vHks()+vSyncOld()}
 function vSyncOld(){
  var host=syncCfg.host||(location.protocol==='http:'||location.protocol==='https:'?location.origin:'');
- return '<div class="card"><b>اتصال ابری و آفلاین حساب‌کده</b><p class="mu">برنامه روی هر دستگاه مستقل کار می‌کند و اطلاعات ابتدا روی همان دستگاه ذخیره می‌شود. هنگام دسترسی به سرور، تغییرات به‌صورت خودکار ارسال می‌شوند. در قطع اینترنت، داده‌ها محلی می‌مانند.</p><label>نوع اتصال</label><select id="syncMode" onchange="syncSetMode(this.value)"><option value="lan" '+(syncCfg.mode!=='cloud'?'selected':'')+'>سرور محلی (Wi-Fi بدون اینترنت)</option><option value="cloud" '+(syncCfg.mode==='cloud'?'selected':'')+'>سرور ابری (از طریق اینترنت)</option></select><label>نشانی سرور</label><input id="syncHost" dir="ltr" placeholder="'+(syncCfg.mode==='cloud'?'https://cloud.example.com':'http://192.168.1.10:8765')+'" value="'+esc(host)+'"><label>کد اتصال / توکن</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn" onclick="syncTest()">بررسی اتصال</button><button class="btn g" onclick="syncRun()">اتصال اولیه / همگام‌سازی</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت اطلاعات سرور</button><button class="btn" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">همگام‌سازی خودکار: '+(syncCfg.autoSync===false?'خاموش':'روشن')+' — تغییرات محلی پس از اتصال دوباره ارسال می‌شوند. تغییرات مستقل به‌صورت هوشمند ادغام می‌شوند؛ تعارض‌های مالی یا تغییر هم‌زمان یک فیلد ثبت می‌شوند و بدون حذف داده متوقف می‌مانند.</p></div>'+
- '<div class="card"><b>انتخاب فضای ابری یا سرور شخصی</b><ul><li>سرور ابری اجاره‌ای: یک دامنه با HTTPS و سرویس حساب‌کده روی آن نصب می‌شود.</li><li>سرور اختصاصی: همین سرویس روی سرور یا هاست سازگار خودتان نصب می‌شود.</li><li>سرور محلی: روی کامپیوتر ویندوزی در شبکه Wi-Fi اجرا می‌شود و اینترنت نمی‌خواهد.</li></ul><p class="mu">در هر سه حالت باید سرویس API حساب‌کده روی سرور نصب باشد؛ وارد کردن آدرس یک هاست خالی به‌تنهایی کافی نیست. برای سرور اینترنتی فقط از HTTPS استفاده کنید.</p></div>'+
- '<div class="card"><b>رفتار آفلاین و ایمنی اطلاعات</b><p>ثبت‌ها در دستگاه ذخیره می‌شوند. با برگشت اینترنت، دستگاه تغییرات محلی را در صورت ثابت بودن نسخه سرور خودکار ارسال می‌کند. اگر هم دستگاه و هم سرور جداگانه تغییر کرده باشند، ارسال خودکار متوقف می‌شود تا اطلاعات حذف یا جایگزین نشوند. ادغام هوشمند رکوردبه‌رکورد و مدیریت تعارض چندکاربره هنوز در مرحله بعدی است.</p></div>';
+ return '<div class="card"><b>اتصال از طریق LAN</b><p class="mu">این روش مستقل و آزاد است. دستگاه‌های شرکت از طریق مودم و شبکه داخلی به هم متصل می‌شوند و برای کار در شبکه محلی به هاست حساب‌کده نیاز ندارند.</p><label>نشانی سرور داخل شبکه</label><input id="syncHost" dir="ltr" placeholder="http://192.168.1.10:8765" value="'+esc(host)+'"><label>کد اتصال / توکن LAN</label><input id="syncToken" dir="ltr" autocomplete="off" placeholder="کد محرمانه سرور محلی" value="'+esc(syncCfg.token)+'"><div class="row" style="margin-top:12px"><button class="btn" onclick="syncTest()">بررسی اتصال</button><button class="btn g" onclick="syncRun()">اتصال اولیه / همگام‌سازی</button></div><div id="syncState" class="accounting-note">شناسه این دستگاه: '+esc(syncDevice())+'<br>وضعیت: '+(navigator.onLine?'آنلاین':'آفلاین')+'</div><div class="row" style="margin-top:10px"><button class="btn g" onclick="syncPull()">دریافت اطلاعات سرور</button><button class="btn" onclick="syncShowConflicts()">بررسی تعارض‌ها</button></div><p class="mu">تغییرات محلی پس از اتصال دوباره ارسال می‌شوند. در صورت تعارض، اطلاعات برای بررسی نگه داشته می‌شود.</p></div>';
 }
 function vSet(){
  return '<div class="card"><b>هشدار چک‌ها</b><label>چک‌های دریافتی (قرمز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ai')+'" oninput="setAl(\'ai\',this.value)"><label>چک‌های پرداختی (سبز): چند روز مانده به سررسید هشدار نمایش داده شود</label><input type="number" min="0" value="'+alD('ao')+'" oninput="setAl(\'ao\',this.value)"></div>'+
@@ -692,17 +691,37 @@ function vRep(){
 }
 
 /* ===== سرور مرکزی حساب‌کده: ورود با حساب کاربری و همگام‌سازی (hk-sync.js) ===== */
+var hksRequestMsg='',hksRequestBusy=false;
+async function hksRequestHosting(){
+ if(hksRequestBusy)return;
+ var body={companyName:($('#hostReqCompany')||{}).value||'',fullName:($('#hostReqName')||{}).value||'',phone:($('#hostReqPhone')||{}).value||'',email:($('#hostReqEmail')||{}).value||'',description:($('#hostReqDescription')||{}).value||'',website:($('#hostReqWebsite')||{}).value||''};
+ if(body.companyName.trim().length<2||body.fullName.trim().length<2||body.phone.trim().length<6||!/^\S+@\S+\.\S+$/.test(body.email.trim())){hksRequestMsg='نام شرکت، نام درخواست‌کننده، شماره تماس و ایمیل معتبر را وارد کنید.';render();return}
+ hksRequestBusy=true;hksRequestMsg='';render();
+ try{
+  var r=await fetch('https://api.heesabkade.ir/api/v1/hosting-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  var j=await r.json().catch(function(){return {}});
+  if(!r.ok)throw new Error(j.message||('خطای ارسال: '+r.status));
+  hksRequestMsg='درخواست شما به حساب‌کده ارسال شد.';
+ }catch(e){hksRequestMsg='ارسال درخواست ناموفق بود: '+String(e.message||e)}
+ finally{hksRequestBusy=false;render()}
+}
 var hks=window.HKSync?HKSync.create({getDb:function(){return db},storage:localStorage,onApplied:function(){save();if(tab=='sync')render()}}):null,hksMsg='',hksBusy=false;
 function vHks(){
- if(!hks)return '';var s=hks.status(),h='<div class="card"><b>سرور مرکزی حساب‌کده (ورود با حساب کاربری)</b>';
- if(!s.loggedIn){h+='<p class="mu">برای کار چنددستگاهه وارد شوید. رمز عبور روی دستگاه ذخیره نمی‌شود. فقط نشانی https معتبر است.</p><label>نشانی سرور</label><input id="hksUrl" dir="ltr" placeholder="https://api.example.com" value="'+esc(s.url||'')+'"><label>نام کاربری</label><input id="hksU" dir="ltr" autocomplete="username"><label>رمز عبور</label><input id="hksP" type="password" autocomplete="current-password"><label>شناسه شرکت (اختیاری)</label><input id="hksC" dir="ltr"><div class="row" style="margin-top:8px"><button class="btn" onclick="hksLogin()">ورود</button></div>'+(s.pending?'<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>':'')}
- else{h+='<p>وارد شده‌اید ('+esc(s.role)+') — '+esc(s.url)+'</p><p class="mu">منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">خروج</button></div>'+
-  '<p class="mu">اسناد حسابداری خودکار و حساب‌های تفصیلی اشخاص نیز همراه سایر اطلاعات همگام‌سازی می‌شوند. در صورت تعارض، از همین بخش آن را بررسی و اصلاح کنید.</p>'}
- if(s.lastError)h+='<p class="out">'+esc(s.lastError)+'</p>';if(hksMsg)h+='<p class="mu">'+esc(hksMsg)+'</p>';
+ if(!hks)return '';
+ var s=hks.status(),h='<div class="card"><b>اتصال از طریق هاست حساب‌کده</b>';
+ if(!s.loggedIn){
+  h+='<p class="mu">برای اتصال چند دستگاه یک شرکت به پایگاه اختصاصی همان شرکت، نام کاربری و رمز صادرشده توسط مدیر کل را وارد کنید. رمز روی دستگاه ذخیره نمی‌شود.</p><label>نشانی سرور</label><input id="hksUrl" dir="ltr" placeholder="https://api.heesabkade.ir" value="'+esc(s.url||'https://api.heesabkade.ir')+'"><label>نام کاربری شرکت</label><input id="hksU" dir="ltr" autocomplete="username"><label>رمز عبور شرکت</label><input id="hksP" type="password" autocomplete="current-password"><div class="row" style="margin-top:8px"><button class="btn" onclick="hksLogin()">اتصال به هاست</button></div>'+(s.pending?'<p class="mu">'+s.pending+' تغییر ارسال‌نشده روی این دستگاه حفظ شده است.</p>':'');
+ } else {
+  h+='<p>متصل هستید ('+esc(s.role)+') — '+esc(s.url)+'</p><p class="mu">منتظر ارسال: '+s.pending+' | تعارض: '+s.conflicts.length+' | ردشده: '+s.rejected+(s.lastSync?' | آخرین همگام‌سازی: '+new Date(s.lastSync).toLocaleString('fa-IR'):'')+'</p><div class="row"><button class="btn" '+(hksBusy?'disabled':'')+' onclick="hksSync()">'+(hksBusy?'در حال همگام‌سازی…':'همگام‌سازی اکنون')+'</button><button class="btn g" onclick="hks.logout();render()">قطع اتصال</button></div><p class="mu">تمام دستگاه‌هایی که با حساب همین شرکت وارد شوند، به پایگاه اختصاصی مشترک آن شرکت متصل می‌شوند.</p>';
+ }
+ if(s.lastError)h+='<p class="out">'+esc(s.lastError)+'</p>';
+ if(hksMsg)h+='<p class="mu">'+esc(hksMsg)+'</p>';
  h+=s.conflicts.map(function(c){var raw='';try{raw=c.op.payload?JSON.stringify(JSON.parse(c.op.payload),null,2):JSON.stringify({id:c.op.entity_id},null,2)}catch(e){raw=String(c.op.payload||'{}')}return '<div class="card" style="border:1px solid var(--rd,#c33)"><b>تعارض: '+esc(c.op.entity)+' / '+esc(c.op.entity_id)+'</b><p class="mu">'+esc(c.reason)+'. نسخه سرور دست‌نخورده می‌ماند. می‌توانید نسخه محلی را در قالب JSON اصلاح و سپس برای سرور ارسال کنید، یا نسخه سرور را نگه دارید.</p><label>اصلاح دستی نسخه محلی (JSON)</label><textarea id="hksConflict_'+esc(c.op.op_id)+'" rows="8" dir="ltr" style="font-family:monospace;direction:ltr;text-align:left">'+esc(raw)+'</textarea><div class="row"><button class="btn" onclick="hksEditConflict(\''+c.op.op_id+'\')">تأیید اصلاح و ارسال به سرور</button><button class="btn g" onclick="hksResolve(\''+c.op.op_id+'\',\'server\')">نگه‌داشتن نسخه سرور</button><button class="btn" onclick="hksResolve(\''+c.op.op_id+'\',\'mine\')">ارسال نسخه فعلی من</button></div></div>'}).join('');
- return h+'</div>'}
+ return h+'</div>'+
+ '<div class="card"><b>درخواست اتصال به هاست حساب‌کده</b><p class="mu">اگر برنامه را تهیه کرده‌اید و می‌خواهید چند دستگاه را به پایگاه اختصاصی شرکت خود متصل کنید، مشخصات زیر را ارسال کنید. ایجاد شرکت و پایگاه فقط پس از بررسی درخواست توسط مدیر کل انجام می‌شود.</p><label>نام شرکت</label><input id="hostReqCompany" maxlength="120"><label>نام و نام خانوادگی درخواست‌کننده</label><input id="hostReqName" maxlength="120"><label>شماره تماس</label><input id="hostReqPhone" maxlength="30" dir="ltr"><label>ایمیل</label><input id="hostReqEmail" type="email" maxlength="160" dir="ltr"><label>توضیحات</label><textarea id="hostReqDescription" rows="3" maxlength="2000" placeholder="تعداد دستگاه‌ها و توضیحات تکمیلی"></textarea><input id="hostReqWebsite" tabindex="-1" autocomplete="off" style="position:absolute;left:-10000px;opacity:0" aria-hidden="true"><div class="row" style="margin-top:10px"><button class="btn" '+(hksRequestBusy?'disabled':'')+' onclick="hksRequestHosting()">'+(hksRequestBusy?'در حال ارسال…':'ارسال درخواست')+'</button></div>'+(hksRequestMsg?'<p class="mu">'+esc(hksRequestMsg)+'</p>':'')+'<p class="mu">گیرنده درخواست: heesabkade@gmail.com</p></div>';
+}
 function hksLogin(){var url=$('#hksUrl').value,old=hks.status().url;if(old&&url.trim().replace(/\/+$/,'')!==old&&!confirm('سرور عوض می‌شود و وضعیت همگام‌سازی قبلی صفر می‌شود. ادامه می‌دهید؟'))return;
- hks.login(url,$('#hksU').value.trim(),$('#hksP').value,$('#hksC').value.trim()).then(function(){hksMsg='';$('#hksP')&&($('#hksP').value='');render();if(confirm('برای اولین بار همگام‌سازی شود؟ اگر روی سرور داده‌ای هست، رکوردهای هم‌شناسه با نسخه سرور جایگزین می‌شوند و داده‌های محلی دیگر به سرور اضافه می‌شوند.'))hksSync()}).catch(function(e){hksMsg='ورود ناموفق: '+(e.message||e);render()})}
+ hks.login(url,$('#hksU').value.trim(),$('#hksP').value).then(function(){hksMsg='';$('#hksP')&&($('#hksP').value='');render();if(confirm('برای اولین بار همگام‌سازی شود؟ اگر روی سرور داده‌ای هست، رکوردهای هم‌شناسه با نسخه سرور جایگزین می‌شوند و داده‌های محلی دیگر به سرور اضافه می‌شوند.'))hksSync()}).catch(function(e){hksMsg='ورود ناموفق: '+(e.message||e);render()})}
 function hksSync(){if(hksBusy)return;hksBusy=true;render();hks.sync().then(function(){hksBusy=false;render()},function(e){hksBusy=false;hksMsg=String(e.message||e);render()})}
 function hksInvoiceBlocked(){if(!hks)return false;var st=hks.status();return !!(st.conflicts&&st.conflicts.length)||!!st.conflictResolutionPending}
 function hksEditConflict(id){var el=$('#hksConflict_'+id);if(!el){hksMsg='کادر اصلاح تعارض پیدا نشد.';render();return}var data;try{data=JSON.parse(el.value)}catch(e){alert('ساختار JSON معتبر نیست؛ لطفاً متن اصلاح‌شده را بررسی کنید.');return}hks.updateConflict(id,data).then(function(){return hks.resolve(id,'mine')}).then(function(){hksMsg='اصلاح ثبت شد؛ در انتظار تأیید سرور…';render();hksSync()},function(e){hksMsg='اصلاح تعارض انجام نشد: '+String(e.message||e);render()})}
@@ -710,36 +729,7 @@ function hksResolve(id,ch){if(ch==='server'&&!confirm('نسخه محلی این 
 setInterval(function(){if(hks&&hks.status().loggedIn&&navigator.onLine&&!hksBusy)hksSync()},120000);
 window.addEventListener('online',function(){if(hks&&hks.status().loggedIn&&!hksBusy)hksSync()});
 
-/* ===== همگام‌سازی با Google Drive (hk-gdrive.js) — بخش افزوده‌شده؛ منطق قبلی همگام‌سازی تغییر نکرده است ===== */
-var HK_GDRIVE_CLIENT_ID='';/* اختیاری: اگر Client ID گوگل خودتان را اینجا بگذارید، کاربران نهایی نیازی به وارد کردن آن ندارند */
-var gd=window.HKDrive?HKDrive.create({storage:localStorage,defaultClientId:HK_GDRIVE_CLIENT_ID,merge3:syncMerge3,deviceId:syncDevice,isOnline:function(){return navigator.onLine},
- getDb:function(){return db},
- setDb:function(d){db=d;try{localStorage.setItem(K,JSON.stringify(db))}catch(e){}},
- replaceLocal:function(d){syncReplaceLocal(d)},
- onApplied:function(){gdRender()},
- onConflict:function(b,l,r,p){try{syncRememberConflict(b,l,r,p)}catch(e){}}}):null,
- gdMsg='',gdBusy=false,gdRemote=null,gdTimer=null,gdPre=false;
-function gdRender(){try{var a=document.activeElement,t=a&&a.tagName;if(typeof t==='string'&&/^(INPUT|TEXTAREA|SELECT)$/.test(t))return;render()}catch(e){}}
-function gdLine(msg,kind){gdMsg=msg;var el=document.getElementById('gdState');if(el)el.innerHTML='<b class="'+(kind==='bad'?'out':'in')+'">'+esc(msg)+'</b>'}
-function gdSchedule(){if(!gd)return;var s=gd.status();if(!s.active||!s.autoSync||s.conflict)return;clearTimeout(gdTimer);gdTimer=setTimeout(gdAuto,1800)}
-function gdAfter(r,manual){
- var m={uptodate:'اطلاعات با Google Drive یکسان است.',pushed:'تغییرات این دستگاه روی Google Drive ثبت شد.',pulled:'تغییرات Google Drive روی این دستگاه اعمال شد.',merged:'ادغام هوشمند انجام شد؛ تغییرات هر دو سمت حفظ شد.',offline:'اینترنت قطع است؛ پس از اتصال دوباره همگام می‌شود.',busy:'همگام‌سازی در حال انجام است.'};
- if(r.state==='conflict'){gdLine('تعارض واقعی در '+r.paths.length+' مورد؛ هیچ داده‌ای بازنویسی نشد. از بخش همگام‌سازی تصمیم بگیرید.','bad');if(manual)alert('تعارض‌ها ثبت شدند و هیچ داده‌ای حذف یا بازنویسی نشد. موارد: '+r.paths.slice(0,8).join('، '));return}
- if(r.conflicts&&r.conflicts.length){gdLine('ادغام انجام شد، ولی '+r.conflicts.length+' مورد نیازمند بررسی است (بخش «بررسی تعارض‌ها»).','bad');return}
- gdLine(m[r.state]||'انجام شد.','ok')}
-function gdError(e){gdLine('Google Drive: '+(e&&e.message||e),'bad')}
-async function gdAuto(){
- if(!gd||gdBusy)return;var s=gd.status();
- if(!s.active||!s.autoSync||s.conflict||s.needsReconnect||s.busy||!navigator.onLine||document.hidden)return;
- gdBusy=true;
- try{gdAfter(await gd.sync(),false)}catch(e){gdError(e)}finally{gdBusy=false;gdBar()}}
-function gdBar(){
- if(!gd)return;var s=gd.status(),need=s.active&&(s.needsReconnect||s.conflict),el=document.getElementById('gdBar');
- if(!need){if(el)el.style.display='none';return}
- if(!el){el=document.createElement('div');el.id='gdBar';el.style.cssText='position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:49;background:var(--tx);color:#fff;padding:9px 12px;border-radius:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px';document.body.appendChild(el)}
- el.style.display='flex';
- el.innerHTML='<span>'+(s.conflict?'همگام‌سازی Google Drive به‌خاطر تعارض متوقف است.':'برای ادامه همگام‌سازی Google Drive دوباره وارد شوید.')+'</span><button class="btn s g" onclick="'+(s.conflict?"tab='sync';render()":'gdReconnect()')+'">'+(s.conflict?'بررسی':'اتصال دوباره')+'</button>'}
-function gdDone(){gdBusy=false;gdBar();render()}
+render()}
 function gdSaveClientId(){var v=($('#gdCid')||{}).value||'',s=gd.status();
  if(s.connected&&v.trim()!==s.clientId&&!confirm('با تغییر Client ID اتصال فعلی قطع می‌شود و باید دوباره وارد شوید. ادامه می‌دهید؟'))return;
  try{gd.setClientId(v);gdMsg='';gdRemote=null}catch(e){gdMsg=e.message}render()}
