@@ -729,7 +729,6 @@ function hksResolve(id,ch){if(ch==='server'&&!confirm('نسخه محلی این 
 setInterval(function(){if(hks&&hks.status().loggedIn&&navigator.onLine&&!hksBusy)hksSync()},120000);
 window.addEventListener('online',function(){if(hks&&hks.status().loggedIn&&!hksBusy)hksSync()});
 
-/* ===== همگام‌سازی با Google Drive (hk-gdrive.js) — بخش افزوده‌شده؛ منطق قبلی همگام‌سازی تغییر نکرده است ===== */
 
 
 render();
