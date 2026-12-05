@@ -1,61 +1,97 @@
-name: Build Hesabkade Android APK
+name: Build and verify Hesabkade
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
-      - master
+      - "**"
 
 permissions:
   contents: read
 
 jobs:
-  build-apk:
+  verify-server:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install server dependencies
+        working-directory: server
+        run: npm install --no-audit --no-fund
+      - name: Run server core tests
+        working-directory: server
+        run: npm test
+      - name: Compile server
+        working-directory: server
+        run: npm run build
+      - name: Prepare cPanel server package
+        run: |
+          mkdir -p release/server
+          cp -r server/dist server/db server/scripts-provision-company.js release/server/
+          cp server/package.json server/README-server-fa.md server/.env.example release/server/
+          if [ -f server/package-lock.json ]; then cp server/package-lock.json release/server/; fi
+          cd release && zip -qr ../hesabkade-host-deploy.zip server
+      - name: Upload cPanel server package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabkade-host-deploy
+          path: hesabkade-host-deploy.zip
+          if-no-files-found: error
 
+  build-android:
+    runs-on: ubuntu-latest
+    needs: verify-server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
-
-      - name: Install Node dependencies
+      - name: Install Android dependencies
         working-directory: android
         run: npm install --no-audit --no-fund
-
-      - name: Generate Capacitor Android project
+      - name: Test local store
+        working-directory: android
+        run: npm test
+      - name: Generate Android project
         working-directory: android
         run: npm run android:add
-
       - name: Build web assets and sync Capacitor
         working-directory: android
         run: npm run android:sync
-
-      - name: Generate Android app icons from the abacus logo
+      - name: Generate Android app icons
         working-directory: android
         run: npx capacitor-assets generate --android
-
       - name: Build debug APK
         working-directory: android
         run: npm run apk:debug
-
-      - name: Upload APK
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: hesabkade-android-apk
           path: android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Package PWA for web hosting
+        run: |
+          cd android/pwa-source
+          zip -qr ../../hesabkade-pwa-web.zip .
+      - name: Upload PWA package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabkade-pwa-web
+          path: hesabkade-pwa-web.zip
           if-no-files-found: error
