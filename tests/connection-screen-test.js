@@ -16,6 +16,10 @@ for(const file of files){
 const pwa=fs.readFileSync(path.join(root,'pwa/index.html'),'utf8');
 const android=fs.readFileSync(path.join(root,'android/pwa-source/index.html'),'utf8');
 check('PWA source and Android source are byte-identical',pwa===android);
+const sw=fs.readFileSync(path.join(root,'pwa/sw.js'),'utf8');
+const swAndroid=fs.readFileSync(path.join(root,'android/pwa-source/sw.js'),'utf8');
+check('PWA cache version is bumped and Drive asset is absent',sw.includes("const VERSION='hesabkade-v6'")&&!sw.includes('hk-gdrive.js'));
+check('PWA and Android service workers are identical',sw===swAndroid);
 const build=fs.readFileSync(path.join(root,'android/scripts/build-www.js'),'utf8');
 check('Android build no longer bundles Google Drive',!/(hk-gdrive\.js|Google Drive)/i.test(build));
 const pkg=JSON.parse(fs.readFileSync(path.join(root,'android/package.json'),'utf8'));
