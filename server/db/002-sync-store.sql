@@ -118,6 +118,7 @@ DECLARE
   v_type text;
 BEGIN
   ALTER TABLE public.sync_conflicts ADD COLUMN IF NOT EXISTS op_id uuid;
+  ALTER TABLE public.sync_conflicts ADD COLUMN IF NOT EXISTS reason text;
   ALTER TABLE public.sync_conflicts ADD COLUMN IF NOT EXISTS client_payload jsonb;
 
   SELECT data_type INTO v_type
