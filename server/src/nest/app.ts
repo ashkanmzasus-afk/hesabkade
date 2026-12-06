@@ -9,7 +9,9 @@ import { Op } from '../core/types';
 
 const SECRET = process.env.JWT_SECRET || ''; // ≥۳۲ نویسه؛ بدون آن سرور بالا نمی‌آید
 if (SECRET.length < 32) throw new Error('JWT_SECRET تنظیم نشده یا کوتاه است');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL }); // نقش اتصال: غیر owner و غیر superuser (برای RLS)
+const DATABASE_URL = process.env.DATABASE_URL || process.env.APP_DATABASE_URL || ''; // سازگاری با نام متغیر قدیمی هاست
+if (!DATABASE_URL) throw new Error('DATABASE_URL یا APP_DATABASE_URL تنظیم نشده است');
+const pool = new Pool({ connectionString: DATABASE_URL }); // نقش اتصال: غیر owner و غیر superuser (برای RLS)
 
 @Injectable() class JwtGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
