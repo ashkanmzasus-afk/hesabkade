@@ -9,7 +9,7 @@ export function hashPassword(pw: string): string {
 }
 export function verifyPassword(pw: string, stored: string): boolean {
   const [alg, n, salt, hash] = stored.split('$');
-  if (alg !== 'scrypt') return false;
+  if (alg !== 'scrypt' || n !== String(N) || !salt || !hash) return false;
   const h = scryptSync(pw, Buffer.from(salt, 'base64'), 32, { N: +n, r: R, p: P });
   const exp = Buffer.from(hash, 'base64');
   return exp.length === h.length && timingSafeEqual(exp, h);
